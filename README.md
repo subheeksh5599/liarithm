@@ -38,6 +38,7 @@ SUSPECTS MAY LIE  ≠  THE GAME MAY CHEAT
 | Case checker | live | [/studios/check](https://liarithm.vercel.app/studios/check), `GET /api/check`, `npm run check` |
 | Leak benchmark | measured | 48 hostile questions, 0 leaked lines shown, 29 caught by SERV's prompt guard: `docs/results/bench.json` |
 | Studio pricing | published | [/studios](https://liarithm.vercel.app/studios), built from the benchmark's token counts and SERV's list prices |
+| Graph Sharding | planned | Four graphs, memory and learning suspects: [`docs/GRAPH_SHARDING.md`](docs/GRAPH_SHARDING.md); console prompts in [`graphs/`](graphs) |
 | SERV Reasoning as the brain | live | SERV decides every move; an optional `BRAIN_n` provider takes over only when SERV cannot answer, under the same referee checks |
 | Dolphin as the voice | live | DeepSeek V4.1 Flash on the Dolphin network speaks the lines; 41 of 48 in the leak benchmark; played 39 of 40 villain scenes at 2.2 s, the fastest voice tested: `docs/results/voice-bench.json` |
 
