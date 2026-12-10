@@ -3,7 +3,7 @@ import { blackDiamondVariants } from "@/lib/cases/black-diamond";
 import { sampleCase } from "@/lib/cases/sample";
 import { checkCase } from "@/lib/checker";
 import { BLUFF, MOVES, STRATEGY, graphId, parseGraphJson, responseText, runGraph, validateCheck, validateMove, validateRead, validateReview } from "@/lib/graphs/client";
-import { applyPatch, keepGrounded, reviewInput, verifyFix } from "@/lib/graphs/review";
+import { applyPatch, fromCheckShape, keepGrounded, reviewInput, toCheckShape, verifyFix } from "@/lib/graphs/review";
 import { CALL_BLUFF, bluffCalled, decideWithGraph, moveInput, readDetective, readInput } from "@/lib/graphs/steps";
 import { LEVELS, asLevel, clampStrategy, levelFor, withLevel, type Level } from "@/lib/levels";
 import { evidenceSeen, suspectMemory } from "@/lib/memory";
@@ -385,4 +385,13 @@ describe("verified fixes", () => {
   it("drops a fix that does nothing", () => expect(verifyFix(broken, issues, JSON.stringify([{ op: "replace", path: "/turnLimit", value: 3 }]))).toBe(false));
   it("drops a fix that adds a new problem", () => expect(verifyFix(broken, issues, JSON.stringify([{ op: "replace", path: "/turnLimit", value: 20 }, { op: "replace", path: "/truth/culprit", value: "nobody" }]))).toBe(false));
   it("drops a patch that is not JSON", () => expect(verifyFix(broken, issues, "turnLimit = 20")).toBe(false));
+  it("graph 4's shape of a case converts back to the same case", () => expect(fromCheckShape(sampleCase, toCheckShape(sampleCase))).toEqual(sampleCase));
+  for (const v of blackDiamondVariants) it(`round-trips the ${v.truth.culprit} version through graph 4's shape`, () => expect(fromCheckShape(v, toCheckShape(v))).toEqual(v));
+  it("a fix on a slot value list is applied to the real case", () => {
+    const shaped = toCheckShape(sampleCase);
+    const i = shaped.slots[0].values.length;
+    const out = fromCheckShape(sampleCase, applyPatch(shaped, [{ op: "add", path: "/slots/0/values/-", value: { valueId: "new_place", label: "New place", aliases: ["new place"] } }])) as typeof sampleCase;
+    expect(Object.keys(out.slots[0].values)).toHaveLength(i + 1);
+    expect(out.slots[0].values.new_place.label).toBe("New place");
+  });
 });
