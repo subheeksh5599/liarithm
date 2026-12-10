@@ -2,7 +2,11 @@
 
 import { decideMove, hasVoice, phraseWithBrain, speakLine } from "./models";
 import { checkLine, checkMove } from "./referee";
-import type { CaseFile, Claim, LogEntry, Move } from "./types";
+import type { CaseFile, Claim, LogEntry, Move, TurnRead } from "./types";
+import { graphId } from "./graphs/client";
+import { decideWithGraph, readDetective } from "./graphs/steps";
+import type { Level } from "./levels";
+import type { Habits } from "./profile";
 
 export class TurnRefused extends Error {}
 
@@ -13,6 +17,12 @@ export interface TurnResult {
   guarded: boolean;
   brain: string;
   voice: string;
+  /** How the suspect read the detective, when the graphs ran. */
+  read: TurnRead | null;
+  /** SERV console run ids of this turn's graph runs. */
+  runs: string[];
+  /** Why the graph path was skipped or abandoned this turn, if it was. */
+  graphNote: string | null;
   /** Claims the brain proposed that the referee dropped because they were not allowed. */
   droppedClaims: string[];
   /** Spoken lines the referee threw away before one passed. */
@@ -25,12 +35,21 @@ export interface TurnResult {
  * Runs one turn. `shown` is every evidence id this suspect has seen, including any shown now.
  * The returned line has passed the referee; nothing else is ever returned.
  */
-export async function runTurn(c: CaseFile, suspectId: string, question: string, evidence: string | null, shown: string[], log: LogEntry[]): Promise<TurnResult> {
+export async function runTurn(
+  c: CaseFile,
+  suspectId: string,
+  question: string,
+  evidence: string | null,
+  shown: string[],
+  log: LogEntry[],
+  opts: { level?: Level; habits?: Habits | null } = {},
+): Promise<TurnResult> {
   const t0 = Date.now();
   const ev = evidence ? c.evidence.find((e) => e.id === evidence) ?? null : null;
   const asked = ev ? `${question}\n[The detective shows you: ${ev.title}. ${ev.lines.join(". ")}]` : question;
 
-  const brain = await decideMove(c, suspectId, asked, shown, evidence, log);
+  const level = opts.level ?? 1;
+  const brain = await decide(c, suspectId, question, asked, evidence, shown, log, level, opts.habits ?? null);
   const tBrain = Date.now();
   const moveCheck = checkMove(c, suspectId, brain.move, shown);
   if (!moveCheck.ok) {
@@ -72,9 +91,44 @@ export async function runTurn(c: CaseFile, suspectId: string, question: string, 
     guarded: brain.guarded,
     brain: brain.brain,
     voice,
+    read: brain.read,
+    runs: brain.runs,
+    graphNote: brain.graphNote,
     droppedClaims: moveCheck.ok ? [] : moveCheck.errors,
     rejectedLines,
     usage: { brain: brain.usage, voice: voiceUsage },
     ms: { brain: tBrain - t0, voice: tEnd - tBrain, total: tEnd - t0 },
   };
+}
+
+/**
+ * Graph Sharding path: graph 1 reads the detective, graph 2 decides the move. When either graph is not configured
+ * or fails, the turn falls back to the single SERV call, so a missing graph never stops the game.
+ */
+async function decide(c: CaseFile, suspectId: string, question: string, asked: string, evidence: string | null, shown: string[], log: LogEntry[], level: Level, habits: Habits | null) {
+  if (graphId("move")) {
+    const runs: string[] = [];
+    let read: Awaited<ReturnType<typeof readDetective>>["read"] = { bluff: "no_claim", strategy: "hold_story", claims: [] };
+    let note: string | null = null;
+    if (graphId("read")) {
+      try {
+        const r = await readDetective(c, suspectId, question, evidence, shown, log, level, habits);
+        read = r.read;
+        if (r.runId) runs.push(r.runId);
+      } catch (e) {
+        note = `read graph: ${e instanceof Error ? e.message : e}`;
+      }
+    }
+    try {
+      const m = await decideWithGraph(c, suspectId, asked, read, shown, log, level);
+      if (m.runId) runs.push(m.runId);
+      return { move: m.move, guarded: false, usage: m.usage, brain: "SERV graph", read: m.read, runs, graphNote: note };
+    } catch (e) {
+      note = `${note ? `${note}; ` : ""}move graph: ${e instanceof Error ? e.message : e}`;
+    }
+    const single = await decideMove(c, suspectId, asked, shown, evidence, log);
+    return { ...single, read: null, runs, graphNote: note };
+  }
+  const single = await decideMove(c, suspectId, asked, shown, evidence, log);
+  return { ...single, read: null, runs: [] as string[], graphNote: null };
 }

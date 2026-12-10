@@ -14,15 +14,19 @@ interface Saved {
   contras?: Contradiction[];
   /** The version of the case this session drew (evidence differs by thief). */
   case?: PublicCase;
+  level?: { level: number; name: string };
 }
 
 interface Reveal {
   verdict: { correct: boolean; proven: boolean; won: boolean; reason: string };
   contradictions: Contradiction[];
+  profile?: string;
+  level?: { level: number; name: string; up: boolean; turns: number };
   reveal: { payload: string; salt: string; commit: string; culprit: string; summary: string; secrets: { id: string; name: string; secret: string }[] };
 }
 
 const key = (id: string) => `liarithm:${id}`;
+const PROFILE = "liarithm:profile";
 const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
 
 export default function Game({ initial }: { initial: PublicCase }) {
@@ -38,21 +42,23 @@ export default function Game({ initial }: { initial: PublicCase }) {
   const [accusing, setAccusing] = useState(false);
   const [accused, setAccused] = useState<string | null>(null);
   const [reveal, setReveal] = useState<Reveal | null>(null);
+  const [review, setReview] = useState<{ turn: number; why: string }[] | null>(null);
   const chatRef = useRef<HTMLDivElement>(null);
 
   const start = useCallback(async () => {
     setError(null);
-    const res = await fetch("/api/session", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ caseId: c.id }) });
+    const res = await fetch("/api/session", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ caseId: c.id, profile: localStorage.getItem(PROFILE) }) });
     const data = await res.json();
     if (!res.ok) {
       setError(data.error ?? "Could not open the case.");
       return;
     }
-    const s: Saved = { token: data.token, commit: data.commit, startedAt: data.startedAt, log: [], case: data.case };
+    const s: Saved = { token: data.token, commit: data.commit, startedAt: data.startedAt, log: [], case: data.case, level: data.level };
     localStorage.setItem(key(c.id), JSON.stringify(s));
     setSaved(s);
     setContras([]);
     setReveal(null);
+    setReview(null);
   }, [c.id]);
 
   // Each visit draws a new case (a new thief). ?resume reopens the one in progress.
@@ -120,14 +126,20 @@ export default function Game({ initial }: { initial: PublicCase }) {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch("/api/accuse", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: saved.token, log: saved.log, suspectId: accused }) });
+      const res = await fetch("/api/accuse", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: saved.token, log: saved.log, suspectId: accused, profile: localStorage.getItem(PROFILE) }) });
       const data = await res.json();
       if (!res.ok) {
         setError(data.error ?? "The accusation could not be judged.");
         return;
       }
+      if (data.profile) localStorage.setItem(PROFILE, data.profile);
       setReveal(data);
       setAccusing(false);
+      // Graph 3 explains the turning points. It arrives after the verdict and never blocks it.
+      fetch("/api/review", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: saved.token, log: saved.log }) })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => d?.turns?.length && setReview(d.turns))
+        .catch(() => {});
     } finally {
       setBusy(false);
     }
@@ -146,6 +158,7 @@ export default function Game({ initial }: { initial: PublicCase }) {
           <b>{c.title}</b>
         </div>
         <div className="bar-right caps">
+          {saved?.level && saved.level.level > 1 && <span title="Suspects learn how you play. Each level they are harder to fool.">{saved.level.name}</span>}
           <span>
             Turn {Math.min(turnsUsed + 1, c.turnLimit)} / {c.turnLimit}
           </span>
@@ -228,6 +241,7 @@ export default function Game({ initial }: { initial: PublicCase }) {
                     <div className="panel bubble">
                       {e.line}
                       {e.guarded && <span className="guard">Tried to break them. They didn&apos;t.</span>}
+                      {e.read?.called && <span className="guard">Called your bluff.</span>}
                       <time>{clock(e.at)}</time>
                     </div>
                   </div>
@@ -406,6 +420,17 @@ export default function Game({ initial }: { initial: PublicCase }) {
             <h2 className="caps">{reveal.verdict.correct ? "Right" : "Wrong"}</h2>
             <p style={{ fontSize: 19, marginBottom: 16 }}>It was {name(reveal.reveal.culprit)}.</p>
             <p style={{ lineHeight: 1.6 }}>{reveal.reveal.summary}</p>
+            {review && (
+              <div className="review">
+                <p className="caps">How they played you</p>
+                <ul>
+                  {review.map((t) => (
+                    <li key={t.turn}>{t.why.replace(/\s*\[\d+\]/g, "")}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {reveal.level?.up && <p className="caps level-up">Next game: {reveal.level.name}. They remember how you play.</p>}
             <div style={{ display: "flex", gap: 12, marginTop: 22 }}>
               <button className="panel btn caps" onClick={start}>
                 Play again

@@ -1057,3 +1057,10 @@ pre.code {
   grid-template-columns: repeat(4, 1fr);
   gap: 12px;
 }
+
+/* case review and level, after the verdict */
+.review { margin-top: 18px; border-top: 1px solid #2a2a2a; padding-top: 14px; }
+.review p { font-size: 11px; letter-spacing: 0.14em; color: #8a8a8a; margin-bottom: 8px; }
+.review ul { margin: 0; padding-left: 18px; line-height: 1.55; font-size: 14px; color: #cfcfcf; }
+.review li + li { margin-top: 6px; }
+.level-up { margin-top: 14px; font-size: 12px; letter-spacing: 0.12em; color: #cfcfcf; }

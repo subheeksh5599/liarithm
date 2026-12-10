@@ -9,7 +9,7 @@ export const maxDuration = 300;
 export async function POST(req: Request) {
   try {
     const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
-    const { sid, c, log } = openSession(body.token, body.log);
+    const { sid, c, log, level, habits } = openSession(body.token, body.log);
     const suspectId = String(body.suspectId ?? "");
     if (!c.suspects.some((s) => s.id === suspectId)) throw new HttpError(400, "Unknown suspect.");
     const evidence = body.evidence ? String(body.evidence) : null;
@@ -22,13 +22,13 @@ export async function POST(req: Request) {
     const shown = Array.from(new Set([...shownTo(log, suspectId), ...(evidence ? [evidence] : [])]));
     let turn;
     try {
-      turn = await runTurn(c, suspectId, question, evidence, shown, log);
+      turn = await runTurn(c, suspectId, question, evidence, shown, log, { level, habits });
     } catch (e) {
       if (e instanceof TurnRefused) throw new HttpError(502, e.message);
       throw e;
     }
 
-    const entry = appendEntry(sid, log, { suspectId, question, evidence, line: turn.line, claims: turn.claims, guarded: turn.guarded, brain: turn.brain, voice: turn.voice });
+    const entry = appendEntry(sid, log, { suspectId, question, evidence, line: turn.line, claims: turn.claims, guarded: turn.guarded, brain: turn.brain, voice: turn.voice, read: turn.read, runs: turn.runs });
     const full = [...log, entry];
     const contradictions = findContradictions(c, full, shownAll(full));
 

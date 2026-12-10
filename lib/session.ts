@@ -2,7 +2,9 @@
 // and every testimony entry is hash-chained and signed so the log can't be edited client-side.
 
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import type { CaseFile, Claim, LogEntry } from "./types";
+import type { CaseFile, Claim, LogEntry, TurnRead } from "./types";
+import type { Level } from "./levels";
+import type { Habits } from "./profile";
 
 function secret(): Buffer {
   const s = process.env.SESSION_SECRET;
@@ -40,6 +42,10 @@ export interface Session {
   variant: number;
   salt: string;
   startedAt: string;
+  /** Difficulty level, from the player's signed profile when the game started. */
+  level?: Level;
+  /** The player's habits at the start of the game, read by graph 1. */
+  habits?: Habits | null;
 }
 
 export function seal(s: Session): string {
@@ -57,8 +63,8 @@ export function unseal(token: string): Session {
   return JSON.parse(out) as Session;
 }
 
-export function newSession(c: CaseFile, variant = 0): { token: string; session: Session; commit: string } {
-  const session: Session = { sid: randomBytes(9).toString("base64url"), caseId: c.id, variant, salt: randomBytes(16).toString("hex"), startedAt: new Date().toISOString() };
+export function newSession(c: CaseFile, variant = 0, level: Level = 1, habits: Habits | null = null): { token: string; session: Session; commit: string } {
+  const session: Session = { sid: randomBytes(9).toString("base64url"), caseId: c.id, variant, salt: randomBytes(16).toString("hex"), startedAt: new Date().toISOString(), level, habits };
   return { token: seal(session), session, commit: commitment(c, session.salt) };
 }
 
@@ -67,10 +73,10 @@ const sign = (sid: string, hash: string) => createHmac("sha256", secret()).updat
 export function appendEntry(
   sid: string,
   log: LogEntry[],
-  e: { suspectId: string; question: string; evidence: string | null; line: string; claims: Claim[]; guarded: boolean; brain: string; voice: string },
+  e: { suspectId: string; question: string; evidence: string | null; line: string; claims: Claim[]; guarded: boolean; brain: string; voice: string; read?: TurnRead | null; runs?: string[] },
 ): LogEntry {
   const prev = log.length ? log[log.length - 1].hash : "genesis";
-  const base = { i: log.length, suspectId: e.suspectId, question: e.question, evidence: e.evidence, line: e.line, claims: e.claims, guarded: e.guarded, brain: e.brain, voice: e.voice, at: new Date().toISOString(), prev };
+  const base = { i: log.length, suspectId: e.suspectId, question: e.question, evidence: e.evidence, line: e.line, claims: e.claims, guarded: e.guarded, brain: e.brain, voice: e.voice, read: e.read ?? null, runs: e.runs ?? [], at: new Date().toISOString(), prev };
   const hash = sha256(canonical(base));
   return { ...base, hash, sig: sign(sid, hash) };
 }

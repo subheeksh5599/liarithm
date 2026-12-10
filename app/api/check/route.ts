@@ -1,6 +1,20 @@
 import { NextResponse } from "next/server";
 import { checkCase, checkVersions } from "@/lib/checker";
 import { blackDiamondVariants } from "@/lib/cases/black-diamond";
+import { graphId } from "@/lib/graphs/client";
+import { suggestFixes } from "@/lib/graphs/review";
+
+export const maxDuration = 300;
+
+// Fix suggestions run a paid graph, so each server instance allows a few per hour.
+const recent: number[] = [];
+function allowSuggestion(): boolean {
+  const now = Date.now();
+  while (recent.length && recent[0] < now - 3_600_000) recent.shift();
+  if (recent.length >= 20) return false;
+  recent.push(now);
+  return true;
+}
 
 const MAX_BYTES = 200_000;
 
@@ -22,7 +36,15 @@ export async function POST(req: Request) {
     return NextResponse.json(checkVersions(body));
   }
   const r = checkCase(body);
-  return NextResponse.json({ ok: r.ok, versions: [r], issues: [] });
+  const wantFixes = new URL(req.url).searchParams.has("fix");
+  if (r.ok || !wantFixes || !graphId("check")) return NextResponse.json({ ok: r.ok, versions: [r], issues: [] });
+  if (!allowSuggestion()) return NextResponse.json({ ok: r.ok, versions: [r], issues: [], fixes: [], note: "Fix suggestions are busy. Try again later." });
+  try {
+    const s = await suggestFixes(body, r.issues);
+    return NextResponse.json({ ok: r.ok, versions: [r], issues: [], fixes: s.fixes, offered: s.offered });
+  } catch {
+    return NextResponse.json({ ok: r.ok, versions: [r], issues: [], fixes: [], note: "No fix suggestions this time." });
+  }
 }
 
 /**

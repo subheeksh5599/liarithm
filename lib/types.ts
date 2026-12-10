@@ -108,10 +108,22 @@ export interface LogEntry {
   brain: string;
   /** Which provider spoke this line: the Dolphin network, another configured voice, or the brain itself. */
   voice: string;
+  /** How the suspect read the detective (graph 1) and the move it chose (graph 2). Null on the single-call path. */
+  read: TurnRead | null;
+  /** SERV console run ids for this turn's graph runs. */
+  runs: string[];
   at: string;
   prev: string;
   hash: string;
   sig: string;
+}
+
+export interface TurnRead {
+  bluff: "backed" | "bluff" | "no_claim";
+  strategy: "hold_story" | "shift_blame" | "small_truth" | "go_silent" | "play_along";
+  move: Move["move"];
+  /** True when the suspect called the detective's bluff (level 2 and up). */
+  called: boolean;
 }
 
 export interface Contradiction {
