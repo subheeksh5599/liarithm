@@ -24,14 +24,14 @@ export function reviewInput(c: CaseFile, log: LogEntry[], shownAll: string[]) {
     }
   }
   return {
-    culprit: c.truth.culprit,
+    culprit: c.suspects.find((s) => s.id === c.truth.culprit)?.name ?? c.truth.culprit,
     turns: log.map((e) => ({
       turn: e.i + 1,
       suspect: e.suspectId,
       question: e.question.slice(0, 300),
-      evidence_shown: e.evidence,
-      read: e.read ? { bluff: e.read.bluff, strategy: e.read.strategy } : null,
-      move: e.read?.move ?? null,
+      evidence_shown: e.evidence ? [e.evidence] : [],
+      read: e.read ? { bluff: e.read.bluff, strategy: e.read.strategy } : { bluff: "unknown", strategy: "unknown" },
+      move: e.read?.move ?? "unknown",
       claims: e.claims,
       line: e.line.slice(0, 400),
       proven_lies: lies.filter((l) => l.entry === e.i).map((l) => ({ slot: l.slot, evidence: l.evidenceId })),

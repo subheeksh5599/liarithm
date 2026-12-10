@@ -45,6 +45,12 @@ export function parseGraphJson(text: string): unknown {
   return JSON.parse(t);
 }
 
+/**
+ * Output cap per graph. SERV reserves a run's worst-case cost before it starts, so an uncapped graph with an
+ * agent step can be refused on a small balance; the cap keeps that reservation near what a run really costs.
+ */
+export const MAX_OUTPUT: Record<GraphName, number> = { read: 1500, move: 1500, review: 3000, check: 3000 };
+
 export async function runGraph<T>(name: GraphName, input: unknown, validate: (v: unknown) => T, timeoutMs = 120_000): Promise<GraphRun<T>> {
   const id = graphId(name);
   if (!id) throw new UpstreamError(`graph:${name}`, 404, `Graph ${name} is not configured.`);
@@ -55,7 +61,7 @@ export async function runGraph<T>(name: GraphName, input: unknown, validate: (v:
     res = await fetch(`${base}/responses`, {
       method: "POST",
       headers: { Authorization: `Bearer ${process.env.SERV_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ model: id, instructions: JSON.stringify(input) }),
+      body: JSON.stringify({ model: id, instructions: JSON.stringify(input), max_output_tokens: MAX_OUTPUT[name] }),
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (e) {

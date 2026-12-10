@@ -8,16 +8,29 @@ import type { Habits } from "../profile";
 import type { CaseFile, LogEntry, Move, TurnRead } from "../types";
 import { runGraph, validateMove, validateRead, type ReadOut } from "./client";
 
+/** The console generated a strict input schema per graph; slot lookups travel as arrays of { slot, values }. */
+export const unlockedList = (u: Record<string, string[]>) => Object.entries(u).map(([slot, values]) => ({ slot, values }));
+
 export function readInput(c: CaseFile, suspectId: string, question: string, evidence: string | null, shown: string[], log: LogEntry[], level: Level, habits: Habits | null) {
   const s = c.suspects.find((x) => x.id === suspectId)!;
+  const memory = suspectMemory(c, log, suspectId);
   return {
     suspect: { id: s.id, name: s.name },
     question,
     evidence_shown_now: evidence,
-    evidence_seen: evidenceSeen(c, shown),
-    memory: suspectMemory(c, log, suspectId),
-    unlocked: allowedValues(c, suspectId, shown),
-    profile: habits ?? { games: 0, bluffs_tried: 0, bluffs_caught: 0, usual_evidence_turn: null, openers: [], usually_questions_first: null },
+    evidence_seen: evidenceSeen(c, shown).map((e) => ({ id: e.id, title: e.title, facts: e.facts.map((f) => ({ slot: f.slot, value: f.value })) })),
+    memory: {
+      own_claims: memory.own_claims,
+      // What another suspect said about this one, word for word, under the slot "said".
+      heard_about_me: memory.heard_about_me.map((h) => ({ turn: h.turn, from: h.from, slot: "said", value: h.said })),
+    },
+    unlocked: unlockedList(allowedValues(c, suspectId, shown)),
+    profile: {
+      bluffs_tried: habits?.bluffs_tried ?? 0,
+      bluffs_caught: habits?.bluffs_caught ?? 0,
+      usual_evidence_turn: habits?.usual_evidence_turn ?? 0,
+      openers: habits?.openers ?? [],
+    },
     level,
   };
 }
@@ -36,9 +49,9 @@ export function moveInput(c: CaseFile, suspectId: string, question: string, read
   return {
     suspect: { id: s.id, name: s.name, role: s.role, manner: s.manner },
     question,
-    read: { bluff: read.bluff, strategy: read.strategy },
+    read: { bluff: read.bluff === "bluff", strategy: read.strategy },
     rules: s.rules.map((r) => ({ slot: r.slot, cover: r.cover, truth: r.truth, admit_after: r.admitAfter })),
-    unlocked: allowedValues(c, suspectId, shown),
+    unlocked: unlockedList(allowedValues(c, suspectId, shown)),
     forbidden: s.forbidden,
     last_claims: Array.from(last, ([slot, value]) => ({ slot, value })),
   };

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { blackDiamondVariants } from "@/lib/cases/black-diamond";
 import { sampleCase } from "@/lib/cases/sample";
 import { checkCase } from "@/lib/checker";
@@ -18,6 +18,11 @@ const LEVEL_LIST: Level[] = [1, 2, 3, 4];
 
 // Logs are built while the suites are collected, so the secret is set at import time.
 process.env.SESSION_SECRET = "test-secret-only-for-the-test-suite-0123456789";
+
+const clearGraphEnv = () => {
+  for (const k of ["SERV_API_KEY", "SERV_GRAPH_READ_ID", "SERV_GRAPH_MOVE_ID", "SERV_GRAPH_REVIEW_ID", "SERV_GRAPH_CHECK_ID", "SERV_BASE_URL"]) delete process.env[k];
+};
+beforeEach(clearGraphEnv);
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -97,7 +102,7 @@ describe("calling a graph", () => {
     const calls = stubGraph({ bluff: "bluff", strategy: "hold_story", claims: [] }, { runId: "run_42" });
     const r = await runGraph("read", { q: 1 }, validateRead);
     expect(calls[0].url).toBe("https://inference-api.openserv.ai/v1/responses");
-    expect(calls[0].body).toEqual({ model: "gr_aaa", instructions: JSON.stringify({ q: 1 }) });
+    expect(calls[0].body).toEqual({ model: "gr_aaa", instructions: JSON.stringify({ q: 1 }), max_output_tokens: 1500 });
     expect(r.runId).toBe("run_42");
     expect(r.output.bluff).toBe("bluff");
   });
@@ -276,7 +281,8 @@ describe("graph inputs", () => {
   it("graph 1 sees memory, evidence seen, what is unlocked, habits and level", () => {
     const i = readInput(c, "kai", "Jin saw you", null, ["ev-phone"], [], 2, null);
     expect(Object.keys(i).sort()).toEqual(["evidence_seen", "evidence_shown_now", "level", "memory", "profile", "question", "suspect", "unlocked"]);
-    expect(i.unlocked["kai.where"]).toEqual(["maple_cafe", "dockyard"]);
+    expect(i.unlocked.find((u) => u.slot === "kai.where")?.values).toEqual(["maple_cafe", "dockyard"]);
+    expect(i.profile).toEqual({ bluffs_tried: 0, bluffs_caught: 0, usual_evidence_turn: 0, openers: [] });
   });
   it("graph 1 never sees the truth or the secret", () => {
     const text = JSON.stringify(readInput(c, "kai", "q", null, [], [], 1, null));
@@ -287,7 +293,8 @@ describe("graph inputs", () => {
     for (const s of v.suspects)
       it(`graph 2 for ${s.id} (${v.truth.culprit} version) offers only unlocked values`, () => {
         const i = moveInput(v, s.id, "q", { bluff: "no_claim", strategy: "hold_story" }, [], []);
-        for (const r of s.rules) expect(i.unlocked[r.slot]).toEqual(r.cover === r.truth ? [r.cover] : [r.cover]);
+        for (const r of s.rules) expect(i.unlocked.find((u) => u.slot === r.slot)?.values).toEqual([r.cover]);
+        expect(i.read.bluff).toBe(false);
       });
   it("graph 2 carries the suspect's last claim per slot", () => {
     const log = play([["kai", "x", { claims: [{ slot: "kai.where", value: "maple_cafe" }] }]]);
