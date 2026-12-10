@@ -11,7 +11,9 @@
     "test:live": "E2E_LIVE=1 playwright test e2e/live.spec.ts",
     "bench": "tsx --env-file=.env.local scripts/bench.ts",
     "check": "tsx scripts/check-cases.ts",
-    "bench:voice": "tsx --env-file=.env.local scripts/voice-bench.ts"
+    "bench:voice": "tsx --env-file=.env.local scripts/voice-bench.ts",
+    "bench:graph": "tsx --env-file=.env.local scripts/graph-bench.ts",
+    "bench:bluff": "tsx --env-file=.env.local scripts/bluff-bench.ts"
   },
   "dependencies": {
     "next": "^16.4.6",
