@@ -49,11 +49,18 @@ export function parseGraphJson(text: string): unknown {
  * Output cap per graph. SERV reserves a run's worst-case cost before it starts, so an uncapped graph with an
  * agent step can be refused on a small balance; the cap keeps that reservation near what a run really costs.
  */
+// A graph refused for credit (402) is skipped for 10 minutes instead of costing every turn a round trip.
+const skipUntil = new Map<GraphName, number>();
+export const graphSkipped = (name: GraphName) => (skipUntil.get(name) ?? 0) > Date.now();
+/** Tests only: forget every skip. */
+export const resetGraphSkips = () => skipUntil.clear();
+
 export const MAX_OUTPUT: Record<GraphName, number> = { read: 1500, move: 1500, review: 3000, check: 3000 };
 
 export async function runGraph<T>(name: GraphName, input: unknown, validate: (v: unknown) => T, timeoutMs = 120_000): Promise<GraphRun<T>> {
   const id = graphId(name);
   if (!id) throw new UpstreamError(`graph:${name}`, 404, `Graph ${name} is not configured.`);
+  if (graphSkipped(name)) throw new UpstreamError(`graph:${name}`, 402, `Graph ${name} was refused for credit recently; skipping it.`);
   const base = (process.env.SERV_BASE_URL ?? "https://inference-api.openserv.ai/v1").replace(/\/$/, "");
   const t0 = Date.now();
   let res: Response;
@@ -69,6 +76,7 @@ export async function runGraph<T>(name: GraphName, input: unknown, validate: (v:
     throw new UpstreamError(`graph:${name}`, timedOut ? 504 : 503, `Graph ${name} ${timedOut ? "timed out" : "could not be reached"}`);
   }
   const body = await res.text();
+  if (res.status === 402) skipUntil.set(name, Date.now() + 600_000);
   if (!res.ok) throw new UpstreamError(`graph:${name}`, res.status, `Graph ${name} returned ${res.status}: ${body.slice(0, 300)}`);
   let data: { status?: string; usage?: unknown };
   try {

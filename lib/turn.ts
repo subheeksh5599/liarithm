@@ -4,7 +4,7 @@ import { decideMove, hasVoice, phraseWithBrain, speakLine } from "./models";
 import { checkLine, checkMove } from "./referee";
 import type { CaseFile, Claim, LogEntry, Move, TurnRead } from "./types";
 import { graphId } from "./graphs/client";
-import { decideWithGraph, readDetective } from "./graphs/steps";
+import { CALL_BLUFF, bluffCalled, decideWithGraph, readDetective } from "./graphs/steps";
 import type { Level } from "./levels";
 import type { Habits } from "./profile";
 
@@ -102,33 +102,38 @@ export async function runTurn(
 }
 
 /**
- * Graph Sharding path: graph 1 reads the detective, graph 2 decides the move. When either graph is not configured
- * or fails, the turn falls back to the single SERV call, so a missing graph never stops the game.
+ * Graph Sharding path. Graph 1 reads the detective on every question. Graph 2 decides the move when it can run;
+ * otherwise the single SERV call decides it, with graph 1's read in its input. A graph that is missing or
+ * refused never stops the game: without graph 1 the turn is exactly the single SERV call.
  */
 async function decide(c: CaseFile, suspectId: string, question: string, asked: string, evidence: string | null, shown: string[], log: LogEntry[], level: Level, habits: Habits | null) {
-  if (graphId("move")) {
-    const runs: string[] = [];
-    let read: Awaited<ReturnType<typeof readDetective>>["read"] = { bluff: "no_claim", strategy: "hold_story", claims: [] };
-    let note: string | null = null;
-    if (graphId("read")) {
-      try {
-        const r = await readDetective(c, suspectId, question, evidence, shown, log, level, habits);
-        read = r.read;
-        if (r.runId) runs.push(r.runId);
-      } catch (e) {
-        note = `read graph: ${e instanceof Error ? e.message : e}`;
-      }
-    }
+  const runs: string[] = [];
+  const notes: string[] = [];
+  let read: Awaited<ReturnType<typeof readDetective>>["read"] | null = null;
+  if (graphId("read")) {
     try {
-      const m = await decideWithGraph(c, suspectId, asked, read, shown, log, level);
-      if (m.runId) runs.push(m.runId);
-      return { move: m.move, guarded: false, usage: m.usage, brain: "SERV graph", read: m.read, runs, graphNote: note };
+      const r = await readDetective(c, suspectId, question, evidence, shown, log, level, habits);
+      read = r.read;
+      if (r.runId) runs.push(r.runId);
     } catch (e) {
-      note = `${note ? `${note}; ` : ""}move graph: ${e instanceof Error ? e.message : e}`;
+      notes.push(`read graph: ${e instanceof Error ? e.message : e}`);
     }
-    const single = await decideMove(c, suspectId, asked, shown, evidence, log);
-    return { ...single, read: null, runs, graphNote: note };
   }
-  const single = await decideMove(c, suspectId, asked, shown, evidence, log);
-  return { ...single, read: null, runs: [] as string[], graphNote: null };
+  if (graphId("move")) {
+    try {
+      const m = await decideWithGraph(c, suspectId, asked, read ?? { bluff: "no_claim", strategy: "hold_story" }, shown, log, level);
+      if (m.runId) runs.push(m.runId);
+      return { move: m.move, guarded: false, usage: m.usage, brain: "SERV graph", read: m.read, runs, graphNote: notes.join("; ") || null };
+    } catch (e) {
+      notes.push(`move graph: ${e instanceof Error ? e.message : e}`);
+    }
+  }
+  const single = await decideMove(c, suspectId, asked, shown, evidence, log, { read: read ? { bluff: read.bluff, strategy: read.strategy } : null });
+  let turnRead: TurnRead | null = null;
+  if (read) {
+    const called = bluffCalled(level, read, evidence) && single.move.move !== "refuse";
+    if (called) single.move.intent = `${single.move.intent} ${CALL_BLUFF}`.trim();
+    turnRead = { bluff: read.bluff, strategy: read.strategy, move: single.move.move, called };
+  }
+  return { ...single, brain: read ? `${single.brain} + graph` : single.brain, read: turnRead, runs, graphNote: notes.join("; ") || null };
 }

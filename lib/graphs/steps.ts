@@ -18,7 +18,8 @@ export function readInput(c: CaseFile, suspectId: string, question: string, evid
     suspect: { id: s.id, name: s.name },
     question,
     evidence_shown_now: evidence,
-    evidence_seen: evidenceSeen(c, shown).map((e) => ({ id: e.id, title: e.title, facts: e.facts.map((f) => ({ slot: f.slot, value: f.value })) })),
+    // The card's own text rides in the title, so the graph can match a question's words to the evidence.
+    evidence_seen: evidenceSeen(c, shown).map((e) => ({ id: e.id, title: `${e.title}: ${c.evidence.find((x) => x.id === e.id)!.lines.join(". ")}`, facts: e.facts.map((f) => ({ slot: f.slot, value: f.value })) })),
     memory: {
       own_claims: memory.own_claims,
       // What another suspect said about this one, word for word, under the slot "said".
@@ -60,8 +61,9 @@ export function moveInput(c: CaseFile, suspectId: string, question: string, read
 /** The line a suspect is told to deliver when they call the detective's bluff. */
 export const CALL_BLUFF = "The detective is claiming something they have not shown you. Call the bluff: tell them to put it on the table or stop guessing.";
 
-export function bluffCalled(level: Level, read: Pick<ReadOut, "bluff" | "strategy">): boolean {
-  return LEVELS[level].callsBluffs && read.bluff === "bluff" && read.strategy !== "play_along";
+/** A bluff is only called at level 2 and up, and never on a turn where the detective has evidence on the table. */
+export function bluffCalled(level: Level, read: Pick<ReadOut, "bluff" | "strategy">, evidenceShownNow: string | null = null): boolean {
+  return LEVELS[level].callsBluffs && read.bluff === "bluff" && read.strategy !== "play_along" && !evidenceShownNow;
 }
 
 export async function decideWithGraph(c: CaseFile, suspectId: string, question: string, read: Pick<ReadOut, "bluff" | "strategy">, shown: string[], log: LogEntry[], level: Level) {

@@ -53,6 +53,37 @@ export function keepGrounded(out: ReviewOut, log: LogEntry[]): ReviewOut {
   return { turns: kept, dropped };
 }
 
+/**
+ * The case review written by code, from the same input graph 3 gets: one plain sentence per turning point.
+ * Used when graph 3 cannot run. Every sentence comes straight from the signed log, so nothing is invented.
+ */
+export function codeReview(c: CaseFile, log: LogEntry[], shownAll: string[]): ReviewOut {
+  const input = reviewInput(c, log, shownAll);
+  const name = (id: string) => c.suspects.find((s) => s.id === id)?.name.split(/\s+/)[0] ?? id;
+  const evTitle = (id: string) => c.evidence.find((e) => e.id === id)?.title.toLowerCase() ?? id;
+  const slotLabel = (id: string) => (c.slots.find((s) => s.id === id)?.label ?? id).toLowerCase();
+  const out: ReviewOut["turns"] = [];
+  for (const turn of input.turns) {
+    const who = name(turn.suspect);
+    for (const lie of turn.proven_lies) out.push({ turn: turn.turn, why: `${who} lied about ${slotLabel(lie.slot)}, and the ${evTitle(lie.evidence)} proved it [${turn.turn}].`, turning_point: "lie" });
+    const unlock = input.unlocks.find((u) => u.turn === turn.turn && u.suspect === turn.suspect);
+    if (unlock) {
+      const culprit = turn.suspect === c.truth.culprit;
+      out.push({ turn: turn.turn, why: `${who} ${culprit ? "started to give ground" : "could finally tell the truth"} once you showed the ${evTitle(unlock.by_evidence)} [${turn.turn}].`, turning_point: culprit ? "gave_ground" : "unlock" });
+    }
+    const e = log[turn.turn - 1];
+    if (e?.read?.called) out.push({ turn: turn.turn, why: `${who} called your bluff: you claimed something you had not shown [${turn.turn}].`, turning_point: "bluff_caught" });
+  }
+  const order = { gave_ground: 0, lie: 1, bluff_caught: 2, unlock: 3 } as const;
+  const seen = new Set<string>();
+  const turns = out
+    .filter((t) => (seen.has(t.why) ? false : (seen.add(t.why), true)))
+    .sort((a, b) => order[a.turning_point!] - order[b.turning_point!] || a.turn - b.turn)
+    .slice(0, 5)
+    .sort((a, b) => a.turn - b.turn);
+  return { turns, dropped: 0 };
+}
+
 export async function reviewCase(c: CaseFile, log: LogEntry[], shownAll: string[]) {
   const run = await runGraph("review", reviewInput(c, log, shownAll), validateReview, 150_000);
   return { review: keepGrounded(run.output, log), runId: run.runId, ms: run.ms };

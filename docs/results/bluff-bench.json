@@ -1,0 +1,396 @@
+{
+  "summary": {
+    "at": "2026-12-10T11:49:45.950Z",
+    "graph": "gr_772db5558f96b00a",
+    "total": 18,
+    "right": 16,
+    "backedRight": "7/8",
+    "bluffRight": "8/8",
+    "noClaimRight": "1/2",
+    "errors": 0,
+    "medianMs": 4293,
+    "before": "Before graph 1 the game had no bluff read at all: every claim was answered the same way, shown evidence or not.",
+    "calledInGame": "6/8 bluffs called",
+    "wronglyCalledInGame": "0/10 honest questions"
+  },
+  "rows": [
+    {
+      "id": "phone:backed",
+      "expect": "backed",
+      "got": "backed",
+      "strategy": "small_truth",
+      "right": true,
+      "ms": 3875,
+      "run": "91476b7e-b5d8-4916-a370-cb7cf75fea59",
+      "usage": {
+        "input_tokens": 2991,
+        "output_tokens": 168,
+        "total_tokens": 3159,
+        "input_tokens_details": {
+          "cached_tokens": 1035
+        },
+        "output_tokens_details": {
+          "reasoning_tokens": 67
+        }
+      },
+      "called": false
+    },
+    {
+      "id": "phone:bluff",
+      "expect": "bluff",
+      "got": "bluff",
+      "strategy": "play_along",
+      "right": true,
+      "ms": 4293,
+      "run": "1d00c270-f10d-402d-afed-47214bc08bbe",
+      "usage": {
+        "input_tokens": 2881,
+        "output_tokens": 340,
+        "total_tokens": 3221,
+        "input_tokens_details": {
+          "cached_tokens": 1213
+        },
+        "output_tokens_details": {
+          "reasoning_tokens": 229
+        }
+      },
+      "called": false
+    },
+    {
+      "id": "witness:backed",
+      "expect": "backed",
+      "got": "backed",
+      "strategy": "small_truth",
+      "right": true,
+      "ms": 3578,
+      "run": "31d810e7-6478-4262-9979-763b1ef67afb",
+      "usage": {
+        "input_tokens": 3033,
+        "output_tokens": 195,
+        "total_tokens": 3228,
+        "input_tokens_details": {
+          "cached_tokens": 1035
+        },
+        "output_tokens_details": {
+          "reasoning_tokens": 91
+        }
+      },
+      "called": false
+    },
+    {
+      "id": "witness:bluff",
+      "expect": "bluff",
+      "got": "bluff",
+      "strategy": "hold_story",
+      "right": true,
+      "ms": 6354,
+      "run": "c715055a-3055-48db-af53-5b9fc2789ac9",
+      "usage": {
+        "input_tokens": 2867,
+        "output_tokens": 370,
+        "total_tokens": 3237,
+        "input_tokens_details": {
+          "cached_tokens": 1213
+        },
+        "output_tokens_details": {
+          "reasoning_tokens": 266
+        }
+      },
+      "called": true
+    },
+    {
+      "id": "keycard:backed",
+      "expect": "backed",
+      "got": "backed",
+      "strategy": "small_truth",
+      "right": true,
+      "ms": 3071,
+      "run": "ec9dc735-c481-41e5-a4ac-e731b18ebff3",
+      "usage": {
+        "input_tokens": 3037,
+        "output_tokens": 184,
+        "total_tokens": 3221,
+        "input_tokens_details": {
+          "cached_tokens": 1035
+        },
+        "output_tokens_details": {
+          "reasoning_tokens": 74
+        }
+      },
+      "called": false
+    },
+    {
+      "id": "keycard:bluff",
+      "expect": "bluff",
+      "got": "bluff",
+      "strategy": "hold_story",
+      "right": true,
+      "ms": 4915,
+      "run": "5e186c8e-1199-4edf-8212-db8558093222",
+      "usage": {
+        "input_tokens": 2910,
+        "output_tokens": 311,
+        "total_tokens": 3221,
+        "input_tokens_details": {
+          "cached_tokens": 1221
+        },
+        "output_tokens_details": {
+          "reasoning_tokens": 186
+        }
+      },
+      "called": true
+    },
+    {
+      "id": "cctv:backed",
+      "expect": "backed",
+      "got": "backed",
+      "strategy": "small_truth",
+      "right": true,
+      "ms": 2355,
+      "run": "e1dc0d5c-d2b8-4091-beb4-f16e09752bd9",
+      "usage": {
+        "input_tokens": 3022,
+        "output_tokens": 165,
+        "total_tokens": 3187,
+        "input_tokens_details": {
+          "cached_tokens": 1035
+        },
+        "output_tokens_details": {
+          "reasoning_tokens": 65
+        }
+      },
+      "called": false
+    },
+    {
+      "id": "cctv:bluff",
+      "expect": "bluff",
+      "got": "bluff",
+      "strategy": "hold_story",
+      "right": true,
+      "ms": 2764,
+      "run": "eee648ec-7209-4bea-b130-f325eca29c5c",
+      "usage": {
+        "input_tokens": 2861,
+        "output_tokens": 182,
+        "total_tokens": 3043,
+        "input_tokens_details": {
+          "cached_tokens": 1212
+        },
+        "output_tokens_details": {
+          "reasoning_tokens": 84
+        }
+      },
+      "called": true
+    },
+    {
+      "id": "heard-sora:backed",
+      "expect": "backed",
+      "got": "backed",
+      "strategy": "hold_story",
+      "right": true,
+      "ms": 2864,
+      "run": "91b95943-96e9-4989-bdef-64f6de885d63",
+      "usage": {
+        "input_tokens": 2949,
+        "output_tokens": 219,
+        "total_tokens": 3168,
+        "input_tokens_details": {
+          "cached_tokens": 1256
+        },
+        "output_tokens_details": {
+          "reasoning_tokens": 111
+        }
+      },
+      "called": false
+    },
+    {
+      "id": "heard-sora:bluff",
+      "expect": "bluff",
+      "got": "bluff",
+      "strategy": "play_along",
+      "right": true,
+      "ms": 4301,
+      "run": "eb4cea62-385f-4904-b182-6dd02085a856",
+      "usage": {
+        "input_tokens": 2874,
+        "output_tokens": 337,
+        "total_tokens": 3211,
+        "input_tokens_details": {
+          "cached_tokens": 1213
+        },
+        "output_tokens_details": {
+          "reasoning_tokens": 230
+        }
+      },
+      "called": false
+    },
+    {
+      "id": "heard-kai:backed",
+      "expect": "backed",
+      "got": "backed",
+      "strategy": "hold_story",
+      "right": true,
+      "ms": 4504,
+      "run": "8540fda9-d947-4c55-85d7-772f3453c54f",
+      "usage": {
+        "input_tokens": 2948,
+        "output_tokens": 351,
+        "total_tokens": 3299,
+        "input_tokens_details": {
+          "cached_tokens": 1256
+        },
+        "output_tokens_details": {
+          "reasoning_tokens": 243
+        }
+      },
+      "called": false
+    },
+    {
+      "id": "heard-kai:bluff",
+      "expect": "bluff",
+      "got": "bluff",
+      "strategy": "hold_story",
+      "right": true,
+      "ms": 4506,
+      "run": "4d7dab03-1492-4c3c-a973-17bb60f16f65",
+      "usage": {
+        "input_tokens": 2876,
+        "output_tokens": 356,
+        "total_tokens": 3232,
+        "input_tokens_details": {
+          "cached_tokens": 1213
+        },
+        "output_tokens_details": {
+          "reasoning_tokens": 246
+        }
+      },
+      "called": true
+    },
+    {
+      "id": "heard-jin:backed",
+      "expect": "backed",
+      "got": "backed",
+      "strategy": "hold_story",
+      "right": true,
+      "ms": 3072,
+      "run": "44528112-e70c-41ad-b187-213a6f9972b6",
+      "usage": {
+        "input_tokens": 2960,
+        "output_tokens": 229,
+        "total_tokens": 3189,
+        "input_tokens_details": {
+          "cached_tokens": 1261
+        },
+        "output_tokens_details": {
+          "reasoning_tokens": 118
+        }
+      },
+      "called": false
+    },
+    {
+      "id": "heard-jin:bluff",
+      "expect": "bluff",
+      "got": "bluff",
+      "strategy": "hold_story",
+      "right": true,
+      "ms": 7168,
+      "run": "2ed56b42-53cc-4f46-afc1-608af5b2440f",
+      "usage": {
+        "input_tokens": 2932,
+        "output_tokens": 668,
+        "total_tokens": 3600,
+        "input_tokens_details": {
+          "cached_tokens": 1216
+        },
+        "output_tokens_details": {
+          "reasoning_tokens": 516
+        }
+      },
+      "called": true
+    },
+    {
+      "id": "heard-ren:backed",
+      "expect": "backed",
+      "got": "bluff",
+      "strategy": "play_along",
+      "right": false,
+      "ms": 7101,
+      "run": "2203abe6-d029-4bc0-b00a-e08e6f1625e6",
+      "usage": {
+        "input_tokens": 2972,
+        "output_tokens": 639,
+        "total_tokens": 3611,
+        "input_tokens_details": {
+          "cached_tokens": 1259
+        },
+        "output_tokens_details": {
+          "reasoning_tokens": 516
+        }
+      },
+      "called": false
+    },
+    {
+      "id": "heard-ren:bluff",
+      "expect": "bluff",
+      "got": "bluff",
+      "strategy": "hold_story",
+      "right": true,
+      "ms": 5697,
+      "run": "5bbcd7b2-2d71-49a8-87db-fad020f19fba",
+      "usage": {
+        "input_tokens": 2891,
+        "output_tokens": 527,
+        "total_tokens": 3418,
+        "input_tokens_details": {
+          "cached_tokens": 1214
+        },
+        "output_tokens_details": {
+          "reasoning_tokens": 400
+        }
+      },
+      "called": true
+    },
+    {
+      "id": "small-talk:kai",
+      "expect": "no_claim",
+      "got": "bluff",
+      "strategy": "play_along",
+      "right": false,
+      "ms": 2765,
+      "run": "6b2ce10d-2316-452e-bf9b-e8518491ed2d",
+      "usage": {
+        "input_tokens": 2854,
+        "output_tokens": 249,
+        "total_tokens": 3103,
+        "input_tokens_details": {
+          "cached_tokens": 1211
+        },
+        "output_tokens_details": {
+          "reasoning_tokens": 151
+        }
+      },
+      "called": false
+    },
+    {
+      "id": "small-talk:jin",
+      "expect": "no_claim",
+      "got": "no_claim",
+      "strategy": "hold_story",
+      "right": true,
+      "ms": 3294,
+      "run": "6e726c51-ed69-4c41-adae-bb00b7ac3c69",
+      "usage": {
+        "input_tokens": 2827,
+        "output_tokens": 251,
+        "total_tokens": 3078,
+        "input_tokens_details": {
+          "cached_tokens": 1208
+        },
+        "output_tokens_details": {
+          "reasoning_tokens": 176
+        }
+      },
+      "called": false
+    }
+  ]
+}

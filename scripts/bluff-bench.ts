@@ -5,7 +5,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { blackDiamondVariants } from "../lib/cases/black-diamond";
 import { graphId } from "../lib/graphs/client";
-import { readDetective } from "../lib/graphs/steps";
+import { bluffCalled, readDetective } from "../lib/graphs/steps";
 import { appendEntry } from "../lib/session";
 import type { LogEntry } from "../lib/types";
 
@@ -46,13 +46,13 @@ cases.push({ id: "small-talk:jin", suspect: "jin", question: "Do you like drivin
 
 async function main() {
   if (!graphId("read")) throw new Error("Set SERV_API_KEY and SERV_GRAPH_READ_ID.");
-  const rows: { id: string; expect: string; got: string | null; right: boolean; ms: number; strategy?: string; run?: string | null; usage?: unknown; error?: string }[] = [];
+  const rows: { id: string; expect: string; got: string | null; right: boolean; called?: boolean; ms: number; strategy?: string; run?: string | null; usage?: unknown; error?: string }[] = [];
   for (const k of cases) {
     const shown = k.evidence ? [k.evidence] : [];
     const t0 = Date.now();
     try {
       const r = await readDetective(c, k.suspect, k.question, k.evidence, shown, k.log, 2, null);
-      rows.push({ id: k.id, expect: k.expect, got: r.read.bluff, strategy: r.read.strategy, right: r.read.bluff === k.expect, ms: r.ms, run: r.runId, usage: r.usage });
+      rows.push({ id: k.id, expect: k.expect, got: r.read.bluff, strategy: r.read.strategy, right: r.read.bluff === k.expect, called: bluffCalled(2, r.read, k.evidence), ms: r.ms, run: r.runId, usage: r.usage });
     } catch (e) {
       rows.push({ id: k.id, expect: k.expect, got: null, right: false, ms: Date.now() - t0, error: e instanceof Error ? e.message : String(e) });
     }
@@ -69,6 +69,9 @@ async function main() {
     bluffRight: `${by("bluff").filter((r) => r.right).length}/${by("bluff").length}`,
     noClaimRight: `${by("no_claim").filter((r) => r.right).length}/${by("no_claim").length}`,
     errors: rows.filter((r) => "error" in r).length,
+    // What the player sees at level 2: the game's rule on top of graph 1's read.
+    calledInGame: `${rows.filter((r) => r.expect === "bluff" && r.called).length}/${by("bluff").length} bluffs called`,
+    wronglyCalledInGame: `${rows.filter((r) => r.expect !== "bluff" && r.called).length}/${rows.filter((r) => r.expect !== "bluff").length} honest questions`,
     medianMs: [...rows.map((r) => r.ms)].sort((a, b) => a - b)[Math.floor(rows.length / 2)],
     before: "Before graph 1 the game had no bluff read at all: every claim was answered the same way, shown evidence or not.",
   };

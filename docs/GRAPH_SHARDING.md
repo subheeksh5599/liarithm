@@ -1,6 +1,16 @@
 # Graph Sharding plan
 
-**Status: plan.** Nothing in this document runs yet. Each section names the file that will hold it and the test that will prove it. This header changes to "live" section by section as the parts ship.
+**Status.**
+
+| Part | Status |
+|---|---|
+| Graph 1 · Read the detective | **live** on every question, `gr_772db5558f96b00a`; measured in `docs/results/bluff-bench.json` |
+| Memory, bluff calls, levels, signed player profile | **live**, `tests/graphs.test.ts` |
+| Graph 2 · Decide the move | prompt rewritten without an agent step; until it runs, the single SERV call decides the move with graph 1's read |
+| Graph 3 · Case review | prompt rewritten without an agent step; until it runs, code writes the review from the signed log |
+| Graph 4 · Case checker | prompt rewritten without an agent step; until it runs, fix suggestions are off |
+
+The first versions of graphs 2 to 4 had an agent step. SERV reserves $10.24 before starting any run with one, which was above this project's balance, so every request was refused before it ran (HTTP 402). Graph 1 has no agent step and costs under $0.01 a run.
 
 ## The goal
 

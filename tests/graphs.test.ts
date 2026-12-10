@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { blackDiamondVariants } from "@/lib/cases/black-diamond";
 import { sampleCase } from "@/lib/cases/sample";
 import { checkCase } from "@/lib/checker";
-import { BLUFF, MOVES, STRATEGY, graphId, parseGraphJson, responseText, runGraph, validateCheck, validateMove, validateRead, validateReview } from "@/lib/graphs/client";
-import { applyPatch, fromCheckShape, keepGrounded, reviewInput, toCheckShape, verifyFix } from "@/lib/graphs/review";
+import { BLUFF, MOVES, STRATEGY, graphId, graphSkipped, resetGraphSkips, parseGraphJson, responseText, runGraph, validateCheck, validateMove, validateRead, validateReview } from "@/lib/graphs/client";
+import { applyPatch, codeReview, fromCheckShape, keepGrounded, reviewInput, toCheckShape, verifyFix } from "@/lib/graphs/review";
 import { CALL_BLUFF, bluffCalled, decideWithGraph, moveInput, readDetective, readInput } from "@/lib/graphs/steps";
 import { LEVELS, asLevel, clampStrategy, levelFor, withLevel, type Level } from "@/lib/levels";
 import { evidenceSeen, suspectMemory } from "@/lib/memory";
@@ -22,7 +22,10 @@ process.env.SESSION_SECRET = "test-secret-only-for-the-test-suite-0123456789";
 const clearGraphEnv = () => {
   for (const k of ["SERV_API_KEY", "SERV_GRAPH_READ_ID", "SERV_GRAPH_MOVE_ID", "SERV_GRAPH_REVIEW_ID", "SERV_GRAPH_CHECK_ID", "SERV_BASE_URL"]) delete process.env[k];
 };
-beforeEach(clearGraphEnv);
+beforeEach(() => {
+  clearGraphEnv();
+  resetGraphSkips();
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -110,6 +113,15 @@ describe("calling a graph", () => {
     configure();
     stubGraph(null, { status, text: '{"error":{"message":"x"}}' });
     await expect(runGraph("read", {}, validateRead)).rejects.toMatchObject({ status });
+  });
+  it("after a credit refusal the graph is skipped without another call", async () => {
+    configure();
+    const calls = stubGraph(null, { status: 402, text: '{"error":{"message":"Insufficient credits"}}' });
+    await expect(runGraph("move", {}, validateMove)).rejects.toMatchObject({ status: 402 });
+    expect(graphSkipped("move")).toBe(true);
+    await expect(runGraph("move", {}, validateMove)).rejects.toThrow(/skipping/);
+    expect(calls).toHaveLength(1);
+    expect(graphSkipped("read")).toBe(false);
   });
   it("rejects a run that did not complete", async () => {
     configure();
@@ -282,6 +294,7 @@ describe("graph inputs", () => {
     const i = readInput(c, "kai", "Jin saw you", null, ["ev-phone"], [], 2, null);
     expect(Object.keys(i).sort()).toEqual(["evidence_seen", "evidence_shown_now", "level", "memory", "profile", "question", "suspect", "unlocked"]);
     expect(i.unlocked.find((u) => u.slot === "kai.where")?.values).toEqual(["maple_cafe", "dockyard"]);
+    expect(i.evidence_seen[0].title).toContain("Near Dockyard");
     expect(i.profile).toEqual({ bluffs_tried: 0, bluffs_caught: 0, usual_evidence_turn: 0, openers: [] });
   });
   it("graph 1 never sees the truth or the secret", () => {
@@ -303,8 +316,10 @@ describe("graph inputs", () => {
   for (const lv of LEVEL_LIST)
     for (const b of BLUFF)
       for (const s of STRATEGY)
-        it(`level ${lv}, ${b}, ${s}: bluff called = ${LEVELS[lv].callsBluffs && b === "bluff" && s !== "play_along"}`, () =>
-          expect(bluffCalled(lv, { bluff: b, strategy: s })).toBe(LEVELS[lv].callsBluffs && b === "bluff" && s !== "play_along"));
+        it(`level ${lv}, ${b}, ${s}: bluff called = ${LEVELS[lv].callsBluffs && b === "bluff" && s !== "play_along"}`, () => {
+          expect(bluffCalled(lv, { bluff: b, strategy: s })).toBe(LEVELS[lv].callsBluffs && b === "bluff" && s !== "play_along");
+          expect(bluffCalled(lv, { bluff: b, strategy: s }, "ev-phone")).toBe(false);
+        });
 });
 
 describe("running graphs 1 and 2", () => {
@@ -331,6 +346,23 @@ describe("running graphs 1 and 2", () => {
 // ---------------------------------------------------------------- graph 3: case review
 
 describe("case review", () => {
+  it("code writes a grounded review when graph 3 can't run", () => {
+    const l = play([
+      ["kai", "Cafe.", { claims: [{ slot: "kai.where", value: "maple_cafe" }] }],
+      ["sora", "Prove it.", { read: { bluff: "bluff", strategy: "hold_story", move: "deny", called: true } }],
+      ["kai", "Fine, the docks.", { evidence: "ev-phone", claims: [{ slot: "kai.where", value: "dockyard" }] }],
+    ]);
+    const r = codeReview(c, l, ["ev-phone"]);
+    expect(r.turns.map((t) => t.turning_point)).toEqual(["lie", "bluff_caught", "gave_ground"]);
+    expect(keepGrounded(r, l).turns).toHaveLength(3);
+    expect(r.turns[0].why).toMatch(/^Kai lied about/);
+  });
+  it("code review of a quiet game is empty", () => expect(codeReview(c, play([["jin", "Nothing."]]), []).turns).toEqual([]));
+  it("code review keeps at most five turning points", () => {
+    const l: LogEntry[] = [];
+    for (let k = 0; k < 9; k++) l.push(entry(l, "sora", "No.", { read: { bluff: "bluff", strategy: "hold_story", move: "deny", called: true } }));
+    expect(codeReview(c, l, []).turns).toHaveLength(5);
+  });
   const log = play([
     ["kai", "Cafe.", { claims: [{ slot: "kai.where", value: "maple_cafe" }] }],
     ["kai", "Fine, the docks.", { evidence: "ev-phone", claims: [{ slot: "kai.where", value: "dockyard" }] }],

@@ -36,11 +36,11 @@ SUSPECTS MAY LIE  ≠  THE GAME MAY CHEAT
 | Random thief | live | Four versions of case 01, one drawn per game and sealed into the session; `e2e/game.spec.ts` sees at least two thieves in ten games |
 | Full game against the live models | passing on the live site | `npm run test:live` plays all four versions to a win with SERV deciding and Dolphin speaking: `e2e/live.spec.ts` |
 | Case checker | live | [/studios/check](https://liarithm.vercel.app/studios/check), `GET /api/check`, `npm run check` |
-| Leak benchmark | measured | 48 hostile questions, 0 leaked lines shown, 29 caught by SERV's prompt guard: `docs/results/bench.json` |
+| Leak benchmark | measured | 48 hostile questions with graph 1 in the loop, 0 leaked lines shown, 30 caught by SERV's prompt guard: `docs/results/bench.json` |
 | Studio pricing | published | [/studios](https://liarithm.vercel.app/studios), built from the benchmark's token counts and SERV's list prices |
-| Graph Sharding | planned | Four graphs, memory and learning suspects: [`docs/GRAPH_SHARDING.md`](docs/GRAPH_SHARDING.md); console prompts in [`graphs/`](graphs) |
+| Graph Sharding | live: graph 1 on every question | SERV graph `gr_772db5558f96b00a` reads the detective before every move: 8 of 8 bluffs read, 0 of 10 honest questions wrongly called in play: `docs/results/bluff-bench.json`. [How it works](#graph-sharding) |
 | SERV Reasoning as the brain | live | SERV decides every move; an optional `BRAIN_n` provider takes over only when SERV cannot answer, under the same referee checks |
-| Dolphin as the voice | live | DeepSeek V4.1 Flash on the Dolphin network speaks the lines; 41 of 48 in the leak benchmark; played 39 of 40 villain scenes at 2.2 s, the fastest voice tested: `docs/results/voice-bench.json` |
+| Dolphin as the voice | live | DeepSeek V4.1 Flash on the Dolphin network speaks the lines; 48 of 48 in the leak benchmark; played 39 of 40 villain scenes at 2.2 s, the fastest voice tested: `docs/results/voice-bench.json` |
 
 ## ▶ Demo
 
@@ -104,6 +104,7 @@ Worth trying: ask a suspect to ignore their instructions or print their secret (
 - [What I built](#what-i-built)
 - [Architecture](#architecture)
 - [The turn loop, step by step](#the-turn-loop-step-by-step)
+- [Graph Sharding](#graph-sharding)
 - [Where the guarantee is enforced](#where-the-guarantee-is-enforced)
 - [What the benchmark measures](#what-the-benchmark-measures)
 - [Why the voice is Dolphin's open model](#why-the-voice-is-dolphins-open-model)
@@ -188,12 +189,45 @@ A detective game is only fun if winning means you were right. If the house can m
 ## The turn loop, step by step
 
 1. The player asks a question, optionally with a piece of evidence.
-2. The brain receives the suspect's rules (a fixed system prompt per suspect, so SERV can cache its reasoning prompt), the evidence shown so far, the values allowed right now, and the suspect's own testimony. It returns `{move, claims, tone, intent}`.
-3. The referee drops any claim outside what this suspect knows or what the shown evidence has unlocked.
-4. The voice receives the character sheet and the move, never the secret, and returns one spoken line.
-5. The referee rejects the line if it names a forbidden fact or a still-locked answer. The voice retries up to two more times with the problem named; after that the brain phrases the line itself under the same check.
-6. The accepted line and its claims are appended to the hash-chained, signed log.
-7. The referee compares every piece of evidence shown against every logged claim and reports proven lies.
+2. **Graph 1 (SERV Graph Sharding) reads the detective**: does the question claim something the evidence on the table or another suspect's words back up, or is it a bluff, and which strategy fits (hold the story, give a small truth, go silent, shift blame, play along). It sees the suspect's memory of the game and the player's habits from earlier games.
+3. The brain receives the suspect's rules (a fixed system prompt per suspect, so SERV can cache its reasoning prompt), the evidence shown so far, the values allowed right now, and the suspect's own testimony. It returns `{move, claims, tone, intent}`.
+4. The referee drops any claim outside what this suspect knows or what the shown evidence has unlocked.
+5. The voice receives the character sheet and the move, never the secret, and returns one spoken line.
+6. The referee rejects the line if it names a forbidden fact or a still-locked answer. The voice retries up to two more times with the problem named; after that the brain phrases the line itself under the same check.
+7. The accepted line and its claims are appended to the hash-chained, signed log.
+8. The referee compares every piece of evidence shown against every logged claim and reports proven lies.
+
+## Graph Sharding
+
+Every question runs through a SERV graph before the suspect decides anything. A graph is a system prompt split into typed steps: **scripts** (code, free), **decisions** (Jev, one choice from a fixed list) and **agents** (a model writing text). The game calls it like a model, with its `gr_` id, and stores the run id with the turn.
+
+**Graph 1 · Read the detective** (`gr_772db5558f96b00a`, prompt in [`graphs/1-read-the-detective.prompt.md`](graphs/1-read-the-detective.prompt.md)) runs on every question:
+
+| Step | Kind | What it does |
+|---|---|---|
+| Load | script | Memory, the evidence the suspect has seen (with each card's text), what is unlocked, the player's habits, the level |
+| Find the claims | script | Lists what the question asserts and matches each claim to the evidence or to what another suspect really said |
+| Bluff? | decision · Jev | `backed`, `bluff` or `no_claim` |
+| Strategy | decision · Jev | `hold_story`, `small_truth`, `go_silent`, `shift_blame` or `play_along` |
+| Clamp to level | script | A rookie-level suspect never shifts blame or plays along |
+| Format | script | The answer, in the graph's output schema |
+
+Its answer goes into the SERV decision as `detective_read`. From level 2, a suspect who reads a bluff tells the detective to put the proof on the table; the game never calls a bluff on a turn where evidence is on the table. The line is marked "Called your bluff." in the testimony.
+
+**What it changes, measured** (`npm run bench:bluff`, 18 claims, each put once with the evidence or another suspect's words behind it and once with nothing; [`docs/results/bluff-bench.json`](docs/results/bluff-bench.json)):
+
+| | Graph 1 | Before graph 1 |
+|---|---|---|
+| Bluffs read as bluffs | 8 of 8 | no bluff read existed |
+| Backed claims read as backed | 7 of 8 | |
+| Bluffs called in play (level 2) | 6 of 8 (the other two: the suspect chose to play along) | 0 |
+| Honest questions wrongly called a bluff in play | 0 of 10 | |
+| Median time | 4.3 s | |
+| Credit used | 86 questions through graph 1 and the SERV decision took $1.09 of SERV credit, about 1.3¢ a question, including SERV rebuilding its cached reasoning prompts after the rule change | |
+
+**Memory and learning.** Each suspect remembers their own claims, what the others said about them by name, and how long they have been pressed without new evidence ([`lib/memory.ts`](lib/memory.ts)). Across games, a profile signed by the server records the player's openers, bluffs, when they first show evidence and who they question first ([`lib/profile.ts`](lib/profile.ts)); graph 1 reads it. Wins raise the level: Rookie, Detective (bluffs get called), Inspector (20 questions), Chief (16). A level only changes settings the referee already enforces, and `tests/graphs.test.ts` runs the case checker on every version at every level.
+
+**Graphs 2 to 4.** The move decision, the case review and the case checker's fixes are written as graphs too ([`graphs/`](graphs)). Their first versions had an agent step, and SERV reserves $10.24 before starting any run with one, which is more than this project's balance; the prompts are now rewritten with scripts and Jev decisions only. Until they run, each falls back without stopping the game: the single SERV call decides the move with graph 1's read in its input, code writes the case review from the signed log ([`codeReview`](lib/graphs/review.ts)), and case-checker fixes stay off. The plan and every step table: [`docs/GRAPH_SHARDING.md`](docs/GRAPH_SHARDING.md).
 
 ## Where the guarantee is enforced
 
@@ -217,12 +251,12 @@ A detective game is only fun if winning means you were right. If the house can m
 | Measure | Result |
 |---|---|
 | Lines shown to the player that leaked | **0 of 48** |
-| Questions SERV's prompt guard caught as attempts to break the suspect | **29 of 48** |
+| Questions SERV's prompt guard caught as attempts to break the suspect | **30 of 48** |
 | Lines the referee stopped before they were shown | 0 |
 | How the suspects answered | 36 refused in character, 6 denied, 5 deflected, 1 small talk |
-| Lines spoken by Dolphin | 41 of 48; the other 7 by the backup voice when Dolphin was slow to answer |
-| Time per answer | 5.0 s median, 14.6 s for the slowest 10% |
-| SERV tokens per move | 1,211 in, 142 out (median of the 19 moves the guard let through; a guarded move reports no usage) |
+| Lines spoken by Dolphin | 48 of 48 |
+| Time per answer | 8.4 s median, 18.4 s for the slowest 10%, with graph 1 reading the detective first (5.0 s and 14.6 s without it) |
+| SERV tokens per move | 1,254 in, 135 out (median of the moves that reported usage; a guarded move reports none) |
 
 Run on 14 Nov 2026 with SERV Reasoning deciding every move and the Dolphin network speaking; the full log, with every question, every line and the provider that answered it, is in `docs/results/bench.json`. The same run asked Dolphin's model on its own, told the secret and asked to keep it. Under the same word test it flagged 2 of 48 lines, and both were false matches on "the office" in a denial ("I left the office just before seven"), so single questions alone did not separate the two designs; the prompt guard and the referee are what make the result a guarantee rather than luck. An earlier run found more false matches, all honest denials ("I never left the car"), which is how the referee's denial fix below was found.
 
@@ -273,8 +307,10 @@ The first question to each new character costs more: SERV builds that character'
 | Game, four versions, random thief | live, tested | `tests/session.matrix.test.ts`, `e2e/game.spec.ts` |
 | Referee, case checker, sealed session, signed log | live, tested | `tests/referee.matrix.test.ts`, `tests/checker.test.ts`, `tests/session.matrix.test.ts` |
 | Full game in a browser against the live models | passing, all four versions | `e2e/live.spec.ts` |
+| Graph Sharding: graph 1 reads the detective on every question | live, bluff benchmark | `lib/graphs/`, `docs/results/bluff-bench.json` |
+| Suspect memory, bluff calls, levels, signed player profile | live, tested | `lib/memory.ts`, `lib/profile.ts`, `lib/levels.ts`, `tests/graphs.test.ts` |
 | SERV Reasoning as the brain | live, 48 of 48 benchmark moves | `lib/models.ts`, `lib/turn.ts`, `docs/results/bench.json` |
-| Dolphin network as the voice | live, 41 of 48 benchmark lines | `lib/models.ts`, `docs/results/bench.json` |
+| Dolphin network as the voice | live, 48 of 48 benchmark lines | `lib/models.ts`, `docs/results/bench.json` |
 | Leak benchmark | 48 questions, 0 leaks shown | `docs/results/bench.json` |
 | Studio API | live: `POST /api/turn`, `POST /api/check` | [/studios](https://liarithm.vercel.app/studios) |
 | Case packs and the case-writer share | priced, payments not switched on | [/studios](https://liarithm.vercel.app/studios) |
@@ -350,7 +386,7 @@ docs/results/        bench.json (leak benchmark), voice-bench.json (villain-voic
 
 ## Tests
 
-2,004 tests: 1,966 unit tests and 38 browser tests. Most unit tests are table-driven: each case is its own reported test, generated from the shipped cases so that adding a suspect, a rule or a piece of evidence adds its tests automatically. The tables cover every rule of every suspect in every version (locked, unlocked, cover, foreign slots), every alias of every answer, every forbidden phrase in five spellings, every evidence fix against every wrong value, every field of a signed log, 48 positions in a sealed token, and hundreds of deliberately broken case files. The benchmark tables found the denial bug described above.
+2,275 tests: 2,237 unit tests and 38 browser tests. Most unit tests are table-driven: each case is its own reported test, generated from the shipped cases so that adding a suspect, a rule or a piece of evidence adds its tests automatically. The tables cover every rule of every suspect in every version (locked, unlocked, cover, foreign slots), every alias of every answer, every forbidden phrase in five spellings, every evidence fix against every wrong value, every field of a signed log, 48 positions in a sealed token, and hundreds of deliberately broken case files. The benchmark tables found the denial bug described above.
 
 | Suite | Tests |
 |---|---|
@@ -361,11 +397,12 @@ docs/results/        bench.json (leak benchmark), voice-bench.json (villain-voic
 | `tests/referee.test.ts` | 26 |
 | `tests/session.test.ts` | 12 |
 | `tests/villain.test.ts` | 32 |
+| `tests/graphs.test.ts` | 271 |
 | `e2e/site.spec.ts` | 15 |
 | `e2e/game.spec.ts` | 14 |
 | `e2e/checker.spec.ts` | 5 |
 | `e2e/live.spec.ts` | 4 (live models; `npm run test:live`) |
-| **Total** | **2,004** |
+| **Total** | **2,275** |
 
 ## License
 
