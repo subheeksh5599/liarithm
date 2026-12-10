@@ -1,0 +1,48 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "bluff": {
+      "type": "string",
+      "enum": [
+        "backed",
+        "bluff",
+        "no_claim"
+      ]
+    },
+    "claims": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "backed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "text",
+          "backed"
+        ]
+      }
+    },
+    "strategy": {
+      "type": "string",
+      "enum": [
+        "hold_story",
+        "shift_blame",
+        "small_truth",
+        "go_silent",
+        "play_along"
+      ]
+    }
+  },
+  "required": [
+    "bluff",
+    "claims",
+    "strategy"
+  ]
+}

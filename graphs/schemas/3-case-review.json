@@ -1,0 +1,46 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "turns": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "turn": {
+            "type": "integer"
+          },
+          "why": {
+            "type": "string"
+          },
+          "turning_point": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "unlock",
+              "lie",
+              "bluff_caught",
+              "gave_ground",
+              null
+            ]
+          }
+        },
+        "required": [
+          "turn",
+          "why",
+          "turning_point"
+        ]
+      }
+    },
+    "dropped": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "turns",
+    "dropped"
+  ]
+}

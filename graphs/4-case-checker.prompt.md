@@ -1,6 +1,6 @@
 # Graph 4 · Case checker · console prompt
 
-Paste everything between the two lines into the SERV console (v3 beta → Graph Sharding → new graph).
+In the console: **Graphs → New graph**, paste everything between the two lines, keep the agent model on `gpt-6-luna`, name it, click **Generate**. When it is ready, open the graph's details → **Output schema** → Custom, and paste [`schemas/4-case-checker.json`](schemas/4-case-checker.json).
 
 ---
 

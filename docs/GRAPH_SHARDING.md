@@ -26,12 +26,18 @@ POST https://inference-api.openserv.ai/v1/responses
 { "model": "<graph id>", "instructions": "<the graph's input, as JSON>" }
 
 → { "status": "completed", "output_text": "<the graph's output, as JSON>" }
+  header x-openserv-request-id: <run id>
 ```
 
-Notes that shape the design:
+What the console guide says, and how it shapes the design:
 
-- A run visits **at most 50 steps**. Every graph below stays under 20.
-- The per-step trace is visible in the console, not over the API. The game stores each run's id and links it to its console page; the step list of each graph is kept in `lib/graphs/layouts.ts`, copied from the console with the date it was read.
+- **Step kinds.** Agent steps write and run on the graph's model (`gpt-6-luna` by default) or a model pinned to the step. Decision steps run on Jev and answer **only with booleans and string enums**, so no decision here returns a confidence number. Script steps run generated JavaScript in a sandbox with no network and **cost nothing**.
+- **Input goes in `instructions`.** User messages are ignored and streaming returns 400.
+- **Output schema.** Each graph gets a Custom output schema from [`graphs/schemas/`](../graphs/schemas), so every finished run follows it. The game still validates it.
+- **Run ids.** `x-openserv-request-id` is the run id. The game stores it with each log entry, and the case review links every turn to its run in the console, where each step's input, output and cost is recorded.
+- **Errors.** 402 (balance too low), 404 (graph not found), 409 (graph needs regenerating) and 502 (run failed) all fall back to the current single SERV call, with the reason logged.
+- **Regenerating a graph gives it a new id**, so ids live only in environment variables, never in code.
+- A run visits **at most 50 steps**. Every graph below stays under 20. The step list of each graph is kept in `lib/graphs/layouts.ts`, copied from the console with the date it was read.
 - A graph's output is advice. The game parses it against a schema and runs the referee on it again before anything reaches the player.
 - If a graph id is not configured, the game falls back to the current single SERV call, so the live game never breaks while graphs are being built.
 
@@ -64,7 +70,7 @@ Runs on every question. Decides how the suspect reads the situation before decid
 | 3 | **Is the detective bluffing?** `backed` · `bluff` · `no_claim` | Jev decision | One choice from three, from structured inputs |
 | 4 | **Strategy:** `hold_story` · `shift_blame` · `small_truth` · `go_silent` · `play_along` | Jev decision | One choice from five |
 | 5 | Clamp the strategy to the difficulty level (a level-1 suspect never uses `shift_blame`) | Code | A table lookup |
-| 6 | Return `{ bluff, strategy, confidence }` | Code | Formatting |
+| 6 | Return `{ bluff, claims, strategy }` | Code | Formatting |
 
 Console prompt: [`graphs/1-read-the-detective.prompt.md`](../graphs/1-read-the-detective.prompt.md)
 
@@ -157,6 +163,7 @@ Every number is produced by a script and committed with its full log, like the e
 | Move decision: Jev step vs today's single SERV call | Same 50 questions through both: median time, cost, and how often a repeated question gets the same move | `scripts/graph-bench.ts` → `docs/results/graph-bench.json` |
 | Bluff detection | 40 claims put to suspects, half backed by the log, half bluffs: how many are read correctly, before and after memory | `scripts/bluff-bench.ts` → `docs/results/bluff-bench.json` |
 | Games get harder | A scripted player using the same tactics plays 5 games: questions needed to win each one | `scripts/learning-bench.ts` → `docs/results/learning-bench.json` |
+| Same answer to the same question | The console's **Consistency** view on the Jev steps, after **Simulate** runs (up to 20 inputs × 50 repeats) | console screenshot + `docs/results/graph-bench.json` |
 | Leaks stay at zero | The existing 48 hostile questions, re-run on the graph path | `scripts/bench.ts` → `docs/results/bench.json` |
 | Cost per game | Graph run cost from the measured runs, per graph | `docs/results/graph-bench.json` |
 

@@ -1,0 +1,55 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "move": {
+      "type": "string",
+      "enum": [
+        "deny",
+        "deflect",
+        "partial_admit",
+        "admit",
+        "refuse",
+        "answer"
+      ]
+    },
+    "claims": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "slot": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "slot",
+          "value"
+        ]
+      }
+    },
+    "tone": {
+      "type": "string"
+    },
+    "intent": {
+      "type": "string"
+    },
+    "removed": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "move",
+    "claims",
+    "tone",
+    "intent",
+    "removed"
+  ]
+}
