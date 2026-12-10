@@ -4,7 +4,7 @@
 
 | Part | Status |
 |---|---|
-| Graph 1 · Read the detective | **live** on every question, `gr_772db5558f96b00a`; measured in `docs/results/bluff-bench.json` |
+| Graph 1 · Read the detective | **built in**, `gr_772db5558f96b00a`; ran on 104 benchmark questions (`docs/results/bluff-bench.json`, `docs/results/bench.json`). SERV reserves $1.28 before each run; below that balance the game skips it |
 | Memory, bluff calls, levels, signed player profile | **live**, `tests/graphs.test.ts` |
 | Graph 2 · Decide the move | prompt rewritten without an agent step; until it runs, the single SERV call decides the move with graph 1's read |
 | Graph 3 · Case review | prompt rewritten without an agent step; until it runs, code writes the review from the signed log |
