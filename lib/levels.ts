@@ -1,5 +1,5 @@
 // Difficulty levels. A level only changes settings the referee already enforces, so it can never make a case
-// unwinnable: every version of every case is run through the case checker at every level in tests/levels.test.ts.
+// unwinnable: every version of every case is run through the case checker at every level in tests/graphs.test.ts.
 
 import type { CaseFile } from "./types";
 

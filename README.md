@@ -201,7 +201,7 @@ A detective game is only fun if winning means you were right. If the house can m
 
 Every question goes through a SERV graph before the suspect decides anything, whenever the SERV balance covers the graph's up-front reservation ($1.28 for graph 1); below that the game skips the graph and SERV decides alone, with no error to the player. A graph is a system prompt split into typed steps: **scripts** (code, free), **decisions** (Jev, one choice from a fixed list) and **agents** (a model writing text). The game calls it like a model, with its `gr_` id, and stores the run id with the turn.
 
-**Graph 1 · Read the detective** (`gr_772db5558f96b00a`, prompt in [`graphs/1-read-the-detective.prompt.md`](graphs/1-read-the-detective.prompt.md)) runs on every question:
+**Graph 1 · Read the detective** (`gr_772db5558f96b00a`, prompt in [`graphs/1-read-the-detective.prompt.md`](graphs/1-read-the-detective.prompt.md)) runs before the move:
 
 | Step | Kind | What it does |
 |---|---|---|

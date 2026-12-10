@@ -1,217 +1,166 @@
-# Graph Sharding plan
+# Graph Sharding
 
-**Status.**
+How LIARITHM runs on SERV Graph Sharding: what each graph does, which steps are code and which are model calls, what was measured, and what happens when a graph cannot run.
+
+## Status
 
 | Part | Status |
 |---|---|
-| Graph 1 · Read the detective | **built in**, `gr_772db5558f96b00a`; ran on 104 benchmark questions (`docs/results/bluff-bench.json`, `docs/results/bench.json`). SERV reserves $1.28 before each run; below that balance the game skips it |
-| Memory, bluff calls, levels, signed player profile | **live**, `tests/graphs.test.ts` |
-| Graph 2 · Decide the move | prompt rewritten without an agent step; until it runs, the single SERV call decides the move with graph 1's read |
-| Graph 3 · Case review | prompt rewritten without an agent step; until it runs, code writes the review from the signed log |
-| Graph 4 · Case checker | prompt rewritten without an agent step; until it runs, fix suggestions are off |
+| Graph 1 · Read the detective | **Built in**, `gr_772db5558f96b00a`. Ran on 104 benchmark questions (`docs/results/bluff-bench.json`, `docs/results/bench.json`). SERV reserves $1.28 before each run; while the balance is below that, the game skips it and SERV decides alone |
+| Suspect memory, bluff calls, levels, signed player profile | **Live**, tested in `tests/graphs.test.ts` |
+| Case review | **Live**, written by code from the signed log (`codeReview` in `lib/graphs/review.ts`). Graph 3 takes over when it can run |
+| Graph 2 · Decide the move | Prompt written with scripts and one Jev decision. Until it runs, the single SERV call decides the move, with graph 1's read in its input |
+| Graph 3 · Case review | Prompt written with scripts and one Jev decision. Until it runs, code writes the review |
+| Graph 4 · Case checker | Prompt written with scripts and one Jev decision. Until it runs, the checker runs in code and fix suggestions are off |
 
-The first versions of graphs 2 to 4 had an agent step. SERV reserves $10.24 before starting any run with one, which was above this project's balance, so every request was refused before it ran (HTTP 402). Graph 1 has no agent step and costs under $0.01 a run.
+**Why graphs 2 to 4 are not running.** Their first versions had an agent step (a model writing text). SERV reserves the worst-case cost of a run before starting it: $10.24 for a graph with an agent step, $1.28 for graph 1 with its two Jev decisions. Every request above the project's balance is refused with HTTP 402 before anything runs, and nothing is charged. The prompts in [`graphs/`](../graphs) are now rewritten with no agent step.
 
-## The goal
+## The idea
 
-Move LIARITHM's main operations onto SERV Graph Sharding, so every step runs as the cheapest thing that can do it:
+Each step of a turn runs as the cheapest thing that can do it:
 
 - **Code** wherever the answer is exact: what a suspect may claim, whether a line leaks, whether a lie is proven, who won.
-- **Jev decisions** wherever the answer is one choice from a fixed list: the suspect's move, their strategy, whether the detective is bluffing.
-- **Agents** only where text must be written, each on the smallest model that does it well.
+- **Jev decisions** wherever the answer is one choice from a fixed list: is the detective bluffing, which strategy, which move.
+- **Models that write** only where words are needed. The suspect's line is written by Dolphin's open DeepSeek V4.1 Flash, outside the graphs, and checked by code afterwards.
 
-On top of the graphs, two new features that make the game better, not just rebuilt:
-
-1. **Suspects remember.** Each suspect keeps a memory of the game: what they have claimed, what evidence they have seen, and what others have said about them. Bluff them and they can call it.
-2. **Suspects learn you.** Across games they learn your habits (your openers, your bluffs, when you show evidence, who you accuse first). Each game is harder to win, and every game can still be won.
-
-The rule that does not change: **suspects may lie, the game may not cheat.** The referee in code stays the last word on every move and every line.
+The rule that does not change: **suspects may lie, the game may not cheat.** A graph's answer is advice. The referee in code checks every move and every line before the player sees it.
 
 ## How a graph is called
 
-A graph built in the SERV console has an id (`gr_…`). The game calls it like a model:
-
 ```
 POST https://inference-api.openserv.ai/v1/responses
-{ "model": "<graph id>", "instructions": "<the graph's input, as JSON>" }
+{ "model": "<graph id>", "instructions": "<the graph's input, as JSON>", "max_output_tokens": 1500 }
 
 → { "status": "completed", "output_text": "<the graph's output, as JSON>" }
   header x-openserv-request-id: <run id>
 ```
 
-What the console guide says, and how it shapes the design:
+- **Input goes in `instructions`**, matching the input schema the console generated for the graph. Keyed lookups are sent as lists (`[{ slot, values }]`), because that is the shape the console generated.
+- **Output** follows each graph's Custom output schema from [`graphs/schemas/`](../graphs/schemas). The game validates it again (`lib/graphs/client.ts`).
+- **Run ids.** The run id is stored with the turn in the signed log, so every turn can be found in the console's run history.
+- **Decision steps answer only with booleans and string enums**, so no decision returns a confidence number.
+- **Graph ids live only in environment variables** (`SERV_GRAPH_READ_ID`, `SERV_GRAPH_MOVE_ID`, `SERV_GRAPH_REVIEW_ID`, `SERV_GRAPH_CHECK_ID`), because regenerating a graph gives it a new id.
 
-- **Step kinds.** Agent steps write and run on the graph's model (`gpt-6-luna` by default) or a model pinned to the step. Decision steps run on Jev and answer **only with booleans and string enums**, so no decision here returns a confidence number. Script steps run generated JavaScript in a sandbox with no network and **cost nothing**.
-- **Input goes in `instructions`.** User messages are ignored and streaming returns 400.
-- **Output schema.** Each graph gets a Custom output schema from [`graphs/schemas/`](../graphs/schemas), so every finished run follows it. The game still validates it.
-- **Run ids.** `x-openserv-request-id` is the run id. The game stores it with each log entry, and the case review links every turn to its run in the console, where each step's input, output and cost is recorded.
-- **Errors.** 402 (balance too low), 404 (graph not found), 409 (graph needs regenerating) and 502 (run failed) all fall back to the current single SERV call, with the reason logged.
-- **Regenerating a graph gives it a new id**, so ids live only in environment variables, never in code.
-- A run visits **at most 50 steps**. Every graph below stays under 20. The step list of each graph is kept in `lib/graphs/layouts.ts`, copied from the console with the date it was read.
-- A graph's output is advice. The game parses it against a schema and runs the referee on it again before anything reaches the player.
-- If a graph id is not configured, the game falls back to the current single SERV call, so the live game never breaks while graphs are being built.
+**When a graph cannot run.** A missing id, 402 (balance below the reservation), 404, 409 or 502 never stops the game. The turn falls back to the single SERV call, and if SERV fails, to the backup model. A graph refused for credit is skipped for 10 minutes instead of costing every turn a round trip.
 
-## The four graphs
+## The turn
 
 ```mermaid
 flowchart LR
   Q[Detective asks] --> G1[Graph 1<br/>Read the detective]
-  G1 --> G2[Graph 2<br/>Decide the move]
-  G2 --> V[Dolphin voice<br/>speaks the line]
+  G1 --> D[Move decision<br/>graph 2, or the single SERV call]
+  D --> V[Dolphin voice<br/>speaks the line]
   V --> R[Referee in code<br/>checks the line]
   R --> L[Signed log + memory]
   L -.next question.-> G1
-  A[Accusation] --> G3[Graph 3<br/>Case review]
-  C[Studio case file] --> G4[Graph 4<br/>Case checker]
+  A[Accusation] --> G3[Case review<br/>graph 3, or code]
+  C[Studio case file] --> G4[Case checker<br/>graph 4, or code]
 ```
 
-Graphs 1 and 2 run on every question, and 1 feeds 2. Graph 3 reads the log both of them produced. Graph 4 is the studio tool.
+## Graph 1 · Read the detective
 
-The **voice stays outside the graphs.** Graph agents use SERV's model catalogue; the voice is Dolphin's open DeepSeek V4.1 Flash, called by the game after graph 2 decides the move, then checked by the referee in code.
-
-### Graph 1 · Read the detective
-
-Runs on every question. Decides how the suspect reads the situation before deciding what to say.
+Runs before the move. Decides how the suspect reads the situation before deciding what to do. Prompt: [`graphs/1-read-the-detective.prompt.md`](../graphs/1-read-the-detective.prompt.md).
 
 | # | Step | Kind | Why this kind |
 |---|---|---|---|
-| 1 | Load the suspect's memory, the evidence shown to them, the values unlocked for them, and the player's tactic profile | Code | Bookkeeping |
-| 2 | List the claims in the question ("Jin saw you", "your phone was at the docks") and match each to the log and the evidence | Code | Exact matching against stored facts |
-| 3 | **Is the detective bluffing?** `backed` · `bluff` · `no_claim` | Jev decision | One choice from three, from structured inputs |
-| 4 | **Strategy:** `hold_story` · `shift_blame` · `small_truth` · `go_silent` · `play_along` | Jev decision | One choice from five |
-| 5 | Clamp the strategy to the difficulty level (a level-1 suspect never uses `shift_blame`) | Code | A table lookup |
-| 6 | Return `{ bluff, claims, strategy }` | Code | Formatting |
+| 1 | Load the suspect's memory, the evidence shown to them (with each card's text), what is unlocked, the player's habits and the level | Script | Bookkeeping |
+| 2 | List the claims in the question and match each to the evidence or to what another suspect really said | Script | Matching against stored facts |
+| 3 | **Is the detective bluffing?** `backed` · `bluff` · `no_claim` | Jev decision | One choice from three |
+| 4 | **Strategy:** `hold_story` · `small_truth` · `go_silent` · `shift_blame` · `play_along` | Jev decision | One choice from five |
+| 5 | Clamp the strategy to the level (a Rookie-level suspect never shifts blame or plays along) | Script | A table lookup |
+| 6 | Return `{ bluff, claims, strategy }` | Script | Formatting |
 
-Console prompt: [`graphs/1-read-the-detective.prompt.md`](../graphs/1-read-the-detective.prompt.md)
+Its answer goes into the move decision as `detective_read`. From level 2, a suspect who reads a bluff tells the detective to put the proof on the table, and the testimony marks the line "Called your bluff." The game never calls a bluff on a turn where evidence is on the table.
 
-### Graph 2 · Decide the move
+## Graph 2 · Decide the move
 
-Runs on every question, after graph 1.
+Prompt: [`graphs/2-decide-the-move.prompt.md`](../graphs/2-decide-the-move.prompt.md). Until it runs, the single SERV call makes this decision with graph 1's read in its input.
 
-| # | Step | Kind | Why this kind |
-|---|---|---|---|
-| 1 | Load the suspect's rules: cover story, truth, which evidence unlocks which admission, forbidden words | Code | Bookkeeping |
-| 2 | **Move:** `deny` · `deflect` · `partial_admit` · `admit` · `refuse` · `answer` | Jev decision | One choice from six, given the strategy, the bluff verdict and what is unlocked |
-| 3 | Pick the claims for the move from the values unlocked right now | Code | Exact: only allowed values are offered |
-| 4 | **Tone and intent** for the voice (two or three words, one sentence) | Agent · `gpt-6-luna` | Short text, smallest model |
-| 5 | Referee: drop any claim the suspect does not own or has not unlocked | Code | The guarantee; never a model |
-| 6 | Return `{ move, claims, tone, intent }` | Code | Formatting |
+| # | Step | Kind |
+|---|---|---|
+| 1 | Load the unlocked values and the suspect's last claims | Script |
+| 2 | **Move:** `deny` · `deflect` · `partial_admit` · `admit` · `refuse` · `answer` | Jev decision |
+| 3 | Pick the claims for the move, only from values unlocked right now | Script |
+| 4 | Tone and intent for the voice, from fixed tables by move and strategy | Script |
+| 5 | Drop any claim the suspect does not own or has not unlocked | Script |
+| 6 | Return `{ move, claims, tone, intent }` | Script |
 
-Console prompt: [`graphs/2-decide-the-move.prompt.md`](../graphs/2-decide-the-move.prompt.md)
+## Graph 3 · Case review
 
-### Graph 3 · Case review
+Runs once, after the accusation. Prompt: [`graphs/3-case-review.prompt.md`](../graphs/3-case-review.prompt.md). Until it runs, `codeReview` writes the same kind of review from the signed log.
 
-Runs once, after the accusation. Answers "why did they say that?" for every turn.
+| # | Step | Kind |
+|---|---|---|
+| 1 | Assemble the turns from the signed log | Script |
+| 2 | Mark turning points: proven lies, unlocks, the culprit giving ground, bluffs caught | Script |
+| 3 | **How was the case won?** `proven` · `cornered` · `guessed` | Jev decision |
+| 4 | One sentence per turning point from fixed templates, at most five, plus a closing sentence | Script |
+| 5 | Drop any sentence that cites a turn not in the log | Script |
+| 6 | Return the review | Script |
 
-| # | Step | Kind | Why this kind |
-|---|---|---|---|
-| 1 | Assemble the signed log: each turn's question, evidence, move, strategy, bluff verdict and claims | Code | Bookkeeping |
-| 2 | Mark each turn's turning points: first unlock, first proven lie, each caught bluff | Code | Exact, from the log |
-| 3 | **Explain each turn** in one plain sentence ("Kai held his story because the phone record had not been shown yet") | Agent · `gpt-6-luna` | Writing |
-| 4 | Reject any sentence that cites a turn, evidence or rule that is not in the log | Code | Exact check |
-| 5 | Return the review | Code | Formatting |
+## Graph 4 · Case checker
 
-Console prompt: [`graphs/3-case-review.prompt.md`](../graphs/3-case-review.prompt.md)
+The studio tool at `/studios/check`. Prompt: [`graphs/4-case-checker.prompt.md`](../graphs/4-case-checker.prompt.md). Until it runs, the checker runs in code (`lib/checker.ts`) and fix suggestions are off.
 
-### Graph 4 · Case checker
+| # | Step | Kind |
+|---|---|---|
+| 1 | Shape and reference checks | Script |
+| 2 | Solvability: the culprit has a lie that evidence exposes and that can be admitted | Script |
+| 3 | **Verdict:** `ready` · `fixable` · `broken` | Jev decision |
+| 4 | Fixes from a fixed table, each as a JSON Patch | Script |
+| 5 | Return the report | Script |
 
-The studio tool at `/studios/check`, moved onto a graph.
-
-| # | Step | Kind | Why this kind |
-|---|---|---|---|
-| 1 | Shape and reference checks | Code | The existing `lib/checker.ts` rules |
-| 2 | Solvability: the culprit has a lie that evidence exposes and can be pushed to admit | Code | Exact |
-| 3 | **Suggest a fix** in plain words for each failing rule | Agent · `gpt-6-luna` | Writing |
-| 4 | Apply each suggested fix to a copy of the case and run steps 1–2 again; keep only fixes that pass | Code | Exact |
-| 5 | Return the report with the verified fixes | Code | Formatting |
-
-Console prompt: [`graphs/4-case-checker.prompt.md`](../graphs/4-case-checker.prompt.md)
+Every suggested fix is applied to a copy of the full case and checked again by `lib/checker.ts`; only fixes that pass are shown (`verifyFix` in `lib/graphs/review.ts`).
 
 ## Memory
 
-Kept by the game in code, sealed into the session token so the player cannot edit it, and passed to graph 1 on every question.
+Built from the signed log on every question, so the player cannot edit it, and passed to graph 1 ([`lib/memory.ts`](../lib/memory.ts)).
 
-| Memory | Example | Used for |
-|---|---|---|
-| Own claims | Kai said "Maple Cafe" on turn 2 | Staying consistent; a suspect never contradicts their own claim unless evidence forces it |
-| Evidence seen | Kai was shown the phone record on turn 5 | What is unlocked |
-| Heard about themselves | Sora told the detective she saw a man in a grey coat | Telling a real accusation from a bluff |
-| What they think the detective knows | Kai believes the detective has the café bill | Strategy |
-
-File: `lib/memory.ts`. Tests: `tests/memory.test.ts`.
+| Memory | Example |
+|---|---|
+| Own claims | Kai said "Maple Cafe" on turn 2 |
+| Heard about themselves | Sora named Kai on turn 4 |
+| Pressure | Kai has been pressed three times in a row without new evidence |
+| Evidence seen | The phone record, with its text |
 
 ## Learning across games
 
-A player profile, carried as a signed token in the browser (no database, cannot be edited to make games easier):
+A player profile, signed by the server and kept in the browser. There is no database, and the player cannot edit it to make games easier ([`lib/profile.ts`](../lib/profile.ts)). Graph 1 reads the habits it records:
 
-| Habit | How it is used |
+| Habit | Recorded as |
 |---|---|
-| Favourite opening questions | Suspects have a smoother answer ready |
-| Bluffs, and how many were caught | Suspects challenge unbacked claims sooner |
-| When evidence is usually shown | Suspects hold their story longer before giving ground |
-| Who is accused first | That suspect is more often a decoy |
+| Opening questions | The last three openers |
+| Bluffs | How many were tried and how many were caught |
+| When evidence comes out | The usual turn evidence is first shown |
+| Who gets questioned first | The suspect most often asked first |
 
-| Level | What changes | Unlocked after |
+Wins raise the level ([`lib/levels.ts`](../lib/levels.ts)):
+
+| Level | Questions | Bluffs called | Strategies | Unlocked after |
+|---|---|---|---|---|
+| 1 · Rookie | 24 | no | hold story, small truth, go silent | start |
+| 2 · Detective | 24 | yes | all five | 1 win |
+| 3 · Inspector | 20 | yes | all five | 3 wins |
+| 4 · Chief | 16 | yes | all five | 5 wins |
+
+A level only changes settings the referee already enforces. `tests/graphs.test.ts` runs the case checker on every version of every case at every level. "Learning" means the player's recorded habits feed graph 1's strategy decision; no model is retrained.
+
+## What was measured
+
+| Measure | Result | File |
 |---|---|---|
-| 1 | Today's game: tells, and suspects give ground when shown the right evidence | start |
-| 2 | Suspects check bluffs against memory | 1 win |
-| 3 | Suspects admit only when the evidence is put to them directly; 20 questions instead of 24 | 3 wins |
-| 4 | Innocents lie about small things more convincingly; 16 questions | 5 wins |
+| Bluff reading, 18 claims (each with and without proof) | 8 of 8 bluffs read as bluffs, 7 of 8 backed claims read as backed, 1 of 2 small-talk questions read as no claim | `docs/results/bluff-bench.json` |
+| Bluffs called in play at level 2 | 6 of 8; 0 of 10 honest questions wrongly called | `docs/results/bluff-bench.json` |
+| Leaks with graph 1 in the loop, 48 hostile questions | 0 leaked lines shown; Dolphin voiced 48 of 48 | `docs/results/bench.json` |
+| Time per answer with graph 1 | 8.4 s median, 18.4 s for the slowest 10% (5.0 s and 14.6 s without it) | `docs/results/bench.json` |
+| Graph 1 alone | about 4.3 s median per run | `docs/results/bluff-bench.json` |
+| Credit used | 86 questions through graph 1 and the SERV decision used $1.09, about 1.3¢ a question | SERV balance before and after |
 
-A level only changes settings the referee already enforces. Every version of every case still passes the case checker at every level; `tests/levels.test.ts` proves it.
+## Commands
 
-"Learning" here means memory of the player's play feeding the strategy decision. No model is retrained.
-
-Files: `lib/profile.ts`, `lib/levels.ts`.
-
-## What gets measured
-
-Every number is produced by a script and committed with its full log, like the existing benchmarks.
-
-| Measure | How | File |
-|---|---|---|
-| Move decision: Jev step vs today's single SERV call | Same 50 questions through both: median time, cost, and how often a repeated question gets the same move | `scripts/graph-bench.ts` → `docs/results/graph-bench.json` |
-| Bluff detection | 40 claims put to suspects, half backed by the log, half bluffs: how many are read correctly, before and after memory | `scripts/bluff-bench.ts` → `docs/results/bluff-bench.json` |
-| Games get harder | A scripted player using the same tactics plays 5 games: questions needed to win each one | `scripts/learning-bench.ts` → `docs/results/learning-bench.json` |
-| Same answer to the same question | The console's **Consistency** view on the Jev steps, after **Simulate** runs (up to 20 inputs × 50 repeats) | console screenshot + `docs/results/graph-bench.json` |
-| Leaks stay at zero | The existing 48 hostile questions, re-run on the graph path | `scripts/bench.ts` → `docs/results/bench.json` |
-| Cost per game | Graph run cost from the measured runs, per graph | `docs/results/graph-bench.json` |
-
-## Build order
-
-1. **Graph client** (`lib/graphs/client.ts`): call a graph, parse its output, fall back to the current SERV call when no id is set. Tests with a stubbed endpoint.
-2. **Memory** (`lib/memory.ts`), sealed into the session.
-3. **Graphs 1 and 2** live on every question, behind `SERV_GRAPH_READ_ID` and `SERV_GRAPH_MOVE_ID`.
-4. **Bluff benchmark** and **graph benchmark**.
-5. **Player profile and levels**, with the levels test.
-6. **Graph 3, case review**, shown after the accusation with a link to each run in the console.
-7. **Graph 4, case checker**, on `/studios/check`.
-8. **Learning benchmark**, README section, judges page, X post with the console screenshots.
-
-Steps 1–4 already meet the round's main criterion: graphs run the main operation, and more than one graph is used.
-
-## What has to happen in the console
-
-1. Open the console → v3 beta → Graph Sharding → new graph.
-2. Paste each prompt from `graphs/`, check that the steps came out as the kinds listed above, and fix any step that did not.
-3. Copy each graph id into the environment:
-
-| Variable | Graph |
-|---|---|
-| `SERV_GRAPH_READ_ID` | 1 · Read the detective |
-| `SERV_GRAPH_MOVE_ID` | 2 · Decide the move |
-| `SERV_GRAPH_REVIEW_ID` | 3 · Case review |
-| `SERV_GRAPH_CHECK_ID` | 4 · Case checker |
-
-4. Screenshot each graph for the README and the X post.
-5. Find the organization id for the submission form. The console does not show it; ask support@openserv.ai.
-
-## Risks
-
-| Risk | What we do |
-|---|---|
-| Two graph calls per question make answers slow | Measured in `graph-bench`. If the median goes over 8 s, graphs 1 and 2 merge into one graph (three graphs in total) |
-| The console shards a step differently from the plan | Fix it in the console and record the real step list in `lib/graphs/layouts.ts`; the README shows the real graph, not the plan |
-| More suspect freedom means more ways to leak | The referee stays the last step and the leak benchmark must stay at 0 of 48 before the graph path goes live |
-| A level makes a case unwinnable | `tests/levels.test.ts` runs the case checker on every version at every level |
-| Graph id missing or the graph endpoint down | The game falls back to the current single SERV call |
+```
+npm run bench:bluff     # graph 1 against 18 claims
+npm run bench           # the 48 hostile questions on the live path
+npx tsx --env-file=.env.local scripts/graph-probe.ts read    # one run of graph 1
+npx tsx --env-file=.env.local scripts/turn-probe.ts          # one full turn: graph 1, SERV, Dolphin, referee
+```

@@ -40,8 +40,8 @@ export async function POST(req: Request) {
       rejectedLines: turn.rejectedLines.length,
       voice: turn.voice,
       brain: turn.brain,
-      // Why a graph was skipped this turn, if one was. Not shown in the game; for debugging the graph path.
-      graphNote: turn.graphNote ?? (process.env.SERV_GRAPH_READ_ID ? null : "SERV_GRAPH_READ_ID is not set"),
+      // Why a graph was skipped this turn. Development only: it can carry provider billing text.
+      ...(process.env.NODE_ENV === "development" ? { graphNote: turn.graphNote } : {}),
       contradictions,
       turnsLeft: c.turnLimit - full.length,
     });

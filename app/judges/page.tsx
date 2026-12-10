@@ -17,6 +17,7 @@ const tries: [string, string][] = [
 ];
 
 const parts: [string, string, string][] = [
+  ["Reading the detective", "SERV Graph Sharding", "Graph 1 runs before the move: scripts load the suspect's memory and the evidence on the table, then two Jev decisions pick bluff or backed and the suspect's strategy. It runs whenever the SERV balance covers its reservation; otherwise SERV decides alone."],
   ["Deciding each move", "SERV Reasoning", "Each suspect's rules are a branching policy (Multipath): what they may claim, and which evidence unlocks which admission. SERV returns one structured move per question."],
   ["Refusing jailbreaks", "SERV Reasoning", "The prompt guard runs on every question. A caught attempt becomes a refusal in character, and it is marked in the log."],
   ["Checking the move", "SERV Reasoning", "The Shadow Agent validates difficult moves before they are used."],
@@ -85,6 +86,15 @@ export default function JudgesPage() {
           ))}
         </tbody>
       </table>
+
+      <h2 className="caps">Graph Sharding</h2>
+      <p>
+        Each question is split into steps that run as the cheapest thing that can do them: code where the answer is exact,
+        a Jev decision where it is one choice from a list, and a model only where words are needed. Suspects remember what
+        they said and what others said about them, call bluffs from level 2, and read your habits from earlier games. The
+        step tables and measured results are in{" "}
+        <a href="https://github.com/subheeksh5599/liarithm/blob/main/docs/GRAPH_SHARDING.md">docs/GRAPH_SHARDING.md</a>.
+      </p>
 
       <h2 className="caps">For studios</h2>
       <p>
