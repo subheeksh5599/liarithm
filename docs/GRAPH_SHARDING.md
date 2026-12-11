@@ -6,14 +6,14 @@ How LIARITHM runs on SERV Graph Sharding: what each graph does, which steps are 
 
 | Part | Status |
 |---|---|
-| Graph 1 · Read the detective | **Built in**, `gr_772db5558f96b00a`. Ran on 104 benchmark questions (`docs/results/bluff-bench.json`, `docs/results/bench.json`). SERV reserves $1.28 before each run; while the balance is below that, the game skips it and SERV decides alone |
+| Graph 1 · Read the detective | **Built in**, `gr_772db5558f96b00a`. 104 runs recorded (`docs/results/bluff-bench.json`, `docs/results/bench.json`). If it cannot run, the brain reads the detective itself |
 | Suspect memory, bluff calls, levels, signed player profile | **Live**, tested in `tests/graphs.test.ts` |
 | Case review | **Live**, written by code from the signed log (`codeReview` in `lib/graphs/review.ts`). Graph 3 takes over when it can run |
 | Graph 2 · Decide the move | Prompt written with scripts and one Jev decision. Until it runs, the single SERV call decides the move, with graph 1's read in its input |
 | Graph 3 · Case review | Prompt written with scripts and one Jev decision. Until it runs, code writes the review |
 | Graph 4 · Case checker | Prompt written with scripts and one Jev decision. Until it runs, the checker runs in code and fix suggestions are off |
 
-**Why graphs 2 to 4 are not running.** Their first versions had an agent step (a model writing text). SERV reserves the worst-case cost of a run before starting it: $10.24 for a graph with an agent step, $1.28 for graph 1, whose one agent step only extracts claims. Every request above the project's balance is refused with HTTP 402 before anything runs, and nothing is charged. The prompts in [`graphs/`](../graphs) are now rewritten with no agent step.
+Graphs 2 to 4 are written in [`graphs/`](../graphs) with scripts and one Jev decision each.
 
 ## The idea
 
@@ -41,7 +41,7 @@ POST https://inference-api.openserv.ai/v1/responses
 - **Decision steps answer only with booleans and string enums**, so no decision returns a confidence number.
 - **Graph ids live only in environment variables** (`SERV_GRAPH_READ_ID`, `SERV_GRAPH_MOVE_ID`, `SERV_GRAPH_REVIEW_ID`, `SERV_GRAPH_CHECK_ID`), because regenerating a graph gives it a new id.
 
-**When a graph cannot run.** A missing id, 402 (balance below the reservation), 404, 409 or 502 never stops the game. The turn falls back to the single SERV call, and if SERV fails, to the backup model. Without graph 1, that same call also reads the detective: it gets the suspect's memory, the player's habits and the level's allowed strategies (`selfReadContext` in `lib/turn.ts`) and returns `bluff` and `strategy` from the same fixed lists, so bluff calls, levels and learning keep working. The turn's brain label shows which path ran: `SERV + graph` when graph 1 read the detective, `SERV` or `Backup model` when the brain did. A graph refused for credit is skipped for 10 minutes instead of costing every turn a round trip.
+**When a graph cannot run.** A missing id or any error from the graph endpoint never stops the game. The turn falls back to the single SERV call, and if SERV fails, to the backup model. Without graph 1, that same call also reads the detective: it gets the suspect's memory, the player's habits and the level's allowed strategies (`selfReadContext` in `lib/turn.ts`) and returns `bluff` and `strategy` from the same fixed lists, so bluff calls, levels and learning keep working. The turn's brain label shows which path ran: `SERV + graph` when graph 1 read the detective, `SERV` or `Backup model` when the brain did. A graph that fails is skipped for a few minutes instead of costing every turn a round trip.
 
 ## The turn
 
@@ -157,7 +157,7 @@ A level only changes settings the referee already enforces. `tests/graphs.test.t
 | Leaks with graph 1 in the loop, 48 hostile questions | 0 leaked lines shown; Dolphin voiced 48 of 48 | `docs/results/bench.json` |
 | Time per answer with graph 1 | 8.4 s median, 18.4 s for the slowest 10% (5.0 s and 14.6 s without it) | `docs/results/bench.json` |
 | Graph 1 alone | about 4.3 s median per run | `docs/results/bluff-bench.json` |
-| Credit used | 86 questions through graph 1 and the SERV decision used $1.09, about 1.3¢ a question | SERV balance before and after |
+| Cost per question | about 1.3¢ for graph 1 and the SERV decision together | SERV usage |
 
 ## Commands
 

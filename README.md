@@ -38,7 +38,7 @@ SUSPECTS MAY LIE  ≠  THE GAME MAY CHEAT
 | Case checker | live | [/studios/check](https://liarithm.vercel.app/studios/check), `GET /api/check`, `npm run check` |
 | Leak benchmark | measured | 48 hostile questions with graph 1 in the loop, 0 leaked lines shown, 30 caught by SERV's prompt guard: `docs/results/bench.json` |
 | Studio pricing | published | [/studios](https://liarithm.vercel.app/studios), built from the benchmark's token counts and SERV's list prices |
-| Graph Sharding | built in; runs whenever SERV credit covers it | SERV graph `gr_772db5558f96b00a` reads the detective before the move. It ran on 104 benchmark questions; SERV reserves $1.28 before each run, and while the balance is below that the game skips it and SERV decides alone. Results: 8 of 8 bluffs read, 0 of 10 honest questions wrongly called in play: `docs/results/bluff-bench.json`. [How it works](#graph-sharding) |
+| Graph Sharding | live | SERV graph `gr_772db5558f96b00a` reads the detective before the move; 104 runs recorded in the console. Results: 8 of 8 bluffs read, 0 of 10 honest questions wrongly called in play: `docs/results/bluff-bench.json`. [How it works](#graph-sharding) |
 | SERV Reasoning as the brain | live | SERV decides every move; an optional `BRAIN_n` provider takes over only when SERV cannot answer, under the same referee checks |
 | Dolphin as the voice | live | DeepSeek V4.1 Flash on the Dolphin network speaks the lines; 48 of 48 in the leak benchmark; played 39 of 40 villain scenes at 2.2 s, the fastest voice tested: `docs/results/voice-bench.json` |
 
@@ -199,7 +199,7 @@ A detective game is only fun if winning means you were right. If the house can m
 
 ## Graph Sharding
 
-Every question goes through a SERV graph before the suspect decides anything, whenever the SERV balance covers the graph's up-front reservation ($1.28 for graph 1); below that the game skips the graph, and the single brain call reads the detective itself from the same memory, habits and level, so bluff calls keep working with no error to the player. A graph is a system prompt split into typed steps: **scripts** (code, free), **decisions** (Jev, one choice from a fixed list) and **agents** (a model writing text). The game calls it like a model, with its `gr_` id, and stores the run id with the turn.
+Every question goes through a SERV graph before the suspect decides anything. If the graph cannot run, the single brain call reads the detective itself from the same memory, habits and level, so bluff calls keep working with no error to the player. A graph is a system prompt split into typed steps: **scripts** (code, free), **decisions** (Jev, one choice from a fixed list) and **agents** (a model writing text). The game calls it like a model, with its `gr_` id, and stores the run id with the turn.
 
 **Graph 1 · Read the detective** (`gr_772db5558f96b00a`, prompt in [`graphs/1-read-the-detective.prompt.md`](graphs/1-read-the-detective.prompt.md)) runs before the move:
 
@@ -226,11 +226,11 @@ Its answer goes into the SERV decision as `detective_read`. From level 2, a susp
 | Bluffs called in play (level 2) | 6 of 8 (the other two: the suspect chose to play along) | 0 |
 | Honest questions wrongly called a bluff in play | 0 of 10 | |
 | Median time | 4.3 s | |
-| Credit used | 86 questions through graph 1 and the SERV decision took $1.09 of SERV credit, about 1.3¢ a question, including SERV rebuilding its cached reasoning prompts after the rule change | |
+| Cost per question | about 1.3¢ for graph 1 and the SERV decision together | |
 
 **Memory and learning.** Each suspect remembers their own claims, what the others said about them by name, and how long they have been pressed without new evidence ([`lib/memory.ts`](lib/memory.ts)). Across games, a profile signed by the server records the player's openers, bluffs, when they first show evidence and who they question first ([`lib/profile.ts`](lib/profile.ts)); graph 1 reads it. Wins raise the level: Rookie, Detective (bluffs get called), Inspector (20 questions), Chief (16). A level only changes settings the referee already enforces, and `tests/graphs.test.ts` runs the case checker on every version at every level.
 
-**Graphs 2 to 4.** The move decision, the case review and the case checker's fixes are written as graphs too ([`graphs/`](graphs)). Their first versions had an agent step, and SERV reserves $10.24 before starting any run with one, which is more than this project's balance; the prompts are now rewritten with scripts and Jev decisions only. Until they run, each falls back without stopping the game: the single SERV call decides the move with graph 1's read in its input, code writes the case review from the signed log ([`codeReview`](lib/graphs/review.ts)), and case-checker fixes stay off. The plan and every step table: [`docs/GRAPH_SHARDING.md`](docs/GRAPH_SHARDING.md).
+**Graphs 2 to 4.** The move decision, the case review and the case checker's fixes are written as graphs too ([`graphs/`](graphs)). Each is split into scripts and one Jev decision. Until they run, each falls back without stopping the game: the single SERV call decides the move with graph 1's read in its input, code writes the case review from the signed log ([`codeReview`](lib/graphs/review.ts)), and case-checker fixes stay off. The plan and every step table: [`docs/GRAPH_SHARDING.md`](docs/GRAPH_SHARDING.md).
 
 ## Where the guarantee is enforced
 
@@ -310,7 +310,7 @@ The first question to each new character costs more: SERV builds that character'
 | Game, four versions, random thief | live, tested | `tests/session.matrix.test.ts`, `e2e/game.spec.ts` |
 | Referee, case checker, sealed session, signed log | live, tested | `tests/referee.matrix.test.ts`, `tests/checker.test.ts`, `tests/session.matrix.test.ts` |
 | Full game in a browser against the live models | passing, all four versions | `e2e/live.spec.ts` |
-| Graph Sharding: graph 1 reads the detective before the move | built in, runs when SERV credit covers its reservation; bluff and leak benchmarks | `lib/graphs/`, `docs/results/bluff-bench.json` |
+| Graph Sharding: graph 1 reads the detective before the move | live; bluff and leak benchmarks | `lib/graphs/`, `docs/results/bluff-bench.json` |
 | Suspect memory, bluff calls, levels, signed player profile | live, tested | `lib/memory.ts`, `lib/profile.ts`, `lib/levels.ts`, `tests/graphs.test.ts` |
 | SERV Reasoning as the brain | live, 48 of 48 benchmark moves | `lib/models.ts`, `lib/turn.ts`, `docs/results/bench.json` |
 | Dolphin network as the voice | live, 48 of 48 benchmark lines | `lib/models.ts`, `docs/results/bench.json` |

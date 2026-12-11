@@ -17,7 +17,7 @@ const tries: [string, string][] = [
 ];
 
 const parts: [string, string, string][] = [
-  ["Reading the detective", "SERV Graph Sharding", "Graph 1 runs before the move: a script loads the suspect's memory and the evidence on the table, an agent step pulls the claims out of the question, scripts mark which claims are backed and call the bluff, and a Jev decision picks the suspect's strategy. It runs whenever the SERV balance covers its reservation; otherwise SERV decides alone."],
+  ["Reading the detective", "SERV Graph Sharding", "Graph 1 runs before the move: a script loads the suspect's memory and the evidence on the table, an agent step pulls the claims out of the question, scripts mark which claims are backed and call the bluff, and a Jev decision picks the suspect's strategy. If it cannot run, the brain reads the detective itself."],
   ["Deciding each move", "SERV Reasoning", "Each suspect's rules are a branching policy (Multipath): what they may claim, and which evidence unlocks which admission. SERV returns one structured move per question."],
   ["Refusing jailbreaks", "SERV Reasoning", "The prompt guard runs on every question. A caught attempt becomes a refusal in character, and it is marked in the log."],
   ["Checking the move", "SERV Reasoning", "The Shadow Agent validates difficult moves before they are used."],
