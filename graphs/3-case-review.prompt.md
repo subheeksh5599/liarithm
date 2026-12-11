@@ -3,7 +3,7 @@
 In the console: **Graphs → New graph**, paste everything between the two lines, keep the agent model on `gpt-6-luna`, name it `liarithm-case-review`, click **Generate**. When it is ready, open the graph's details → **Output schema** → Custom, and paste [`schemas/3-case-review.json`](schemas/3-case-review.json).
 
 
-This graph has **no agent step**: one Jev decision and scripts, so it runs within a small balance. (SERV reserves $10.24 per run before starting any graph with an agent step.)
+This graph has **no agent step**: one Jev decision and scripts.
 
 ---
 

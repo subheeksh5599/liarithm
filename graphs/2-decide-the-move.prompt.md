@@ -2,7 +2,7 @@
 
 In the console: **Graphs → New graph**, paste everything between the two lines, keep the agent model on `gpt-6-luna`, name it `liarithm-decide-the-move`, click **Generate**. When it is ready, open the graph's details → **Output schema** → Custom, and paste [`schemas/2-decide-the-move.json`](schemas/2-decide-the-move.json).
 
-This graph has **no agent step**: one Jev decision and scripts. The suspect's words are written afterwards by the voice model, so this graph only decides what they do and which facts they may state. (A first version wrote tone and intent with an agent step; SERV reserved $10.24 per run for it before starting, so it moved to a fixed table in a script.)
+This graph has **no agent step**: one Jev decision and scripts.
 
 ---
 

@@ -46,8 +46,7 @@ export function parseGraphJson(text: string): unknown {
 }
 
 /**
- * Output cap per graph. SERV reserves a run's worst-case cost before it starts, so an uncapped graph with an
- * agent step can be refused on a small balance; the cap keeps that reservation near what a run really costs.
+ * Output cap per graph, so a run's cost stays near what it really needs.
  */
 // A graph refused for credit (402) is skipped for 10 minutes instead of costing every turn a round trip.
 const skipUntil = new Map<GraphName, number>();
