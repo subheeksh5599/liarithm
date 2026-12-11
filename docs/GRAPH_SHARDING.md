@@ -41,7 +41,7 @@ POST https://inference-api.openserv.ai/v1/responses
 - **Decision steps answer only with booleans and string enums**, so no decision returns a confidence number.
 - **Graph ids live only in environment variables** (`SERV_GRAPH_READ_ID`, `SERV_GRAPH_MOVE_ID`, `SERV_GRAPH_REVIEW_ID`, `SERV_GRAPH_CHECK_ID`), because regenerating a graph gives it a new id.
 
-**When a graph cannot run.** A missing id, 402 (balance below the reservation), 404, 409 or 502 never stops the game. The turn falls back to the single SERV call, and if SERV fails, to the backup model. A graph refused for credit is skipped for 10 minutes instead of costing every turn a round trip.
+**When a graph cannot run.** A missing id, 402 (balance below the reservation), 404, 409 or 502 never stops the game. The turn falls back to the single SERV call, and if SERV fails, to the backup model. Without graph 1, that same call also reads the detective: it gets the suspect's memory, the player's habits and the level's allowed strategies (`selfReadContext` in `lib/turn.ts`) and returns `bluff` and `strategy` from the same fixed lists, so bluff calls, levels and learning keep working. The turn's brain label shows which path ran: `SERV + graph` when graph 1 read the detective, `SERV` or `Backup model` when the brain did. A graph refused for credit is skipped for 10 minutes instead of costing every turn a round trip.
 
 ## The turn
 
