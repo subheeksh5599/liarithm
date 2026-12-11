@@ -3,9 +3,10 @@
 import { decideMove, hasVoice, phraseWithBrain, speakLine } from "./models";
 import { checkLine, checkMove } from "./referee";
 import type { CaseFile, Claim, LogEntry, Move, TurnRead } from "./types";
-import { graphId } from "./graphs/client";
+import { graphId, type ReadOut } from "./graphs/client";
 import { CALL_BLUFF, bluffCalled, decideWithGraph, readDetective } from "./graphs/steps";
-import type { Level } from "./levels";
+import { clampStrategy, LEVELS, type Level } from "./levels";
+import { suspectMemory } from "./memory";
 import type { Habits } from "./profile";
 
 export class TurnRefused extends Error {}
@@ -128,12 +129,27 @@ async function decide(c: CaseFile, suspectId: string, question: string, asked: s
       notes.push(`move graph: ${e instanceof Error ? e.message : e}`);
     }
   }
-  const single = await decideMove(c, suspectId, asked, shown, evidence, log, { read: read ? { bluff: read.bluff, strategy: read.strategy } : null });
+  // Without graph 1, the same single call reads the detective itself from the same memory, habits and level.
+  const context = read ? null : selfReadContext(c, suspectId, log, level, habits);
+  const single = await decideMove(c, suspectId, asked, shown, evidence, log, { read: read ? { bluff: read.bluff, strategy: read.strategy } : null, context });
+  const byGraph = !!read;
+  if (!read && single.selfRead) read = { bluff: single.selfRead.bluff as ReadOut["bluff"], strategy: clampStrategy(level, single.selfRead.strategy as ReadOut["strategy"]), claims: [] };
   let turnRead: TurnRead | null = null;
   if (read) {
     const called = bluffCalled(level, read, evidence) && single.move.move !== "refuse";
     if (called) single.move.intent = `${single.move.intent} ${CALL_BLUFF}`.trim();
     turnRead = { bluff: read.bluff, strategy: read.strategy, move: single.move.move, called };
   }
-  return { ...single, brain: read ? `${single.brain} + graph` : single.brain, read: turnRead, runs, graphNote: notes.join("; ") || null };
+  return { ...single, brain: byGraph ? `${single.brain} + graph` : single.brain, read: turnRead, runs, graphNote: notes.join("; ") || null };
+}
+
+/** What the single brain call sees to read the detective when graph 1 did not run: the same memory, habits and level. */
+export function selfReadContext(c: CaseFile, suspectId: string, log: LogEntry[], level: Level, habits: Habits | null) {
+  const m = suspectMemory(c, log, suspectId);
+  return {
+    heard_about_you: m.heard_about_me,
+    pressed_without_new_evidence: m.pressure,
+    detective_habits: habits,
+    strategies_allowed: LEVELS[level].strategies,
+  };
 }

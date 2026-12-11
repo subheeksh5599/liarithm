@@ -11,7 +11,8 @@ import { freshProfile, habits, learnFromGame, openProfile, profileLevel, signPro
 import { checkMove } from "@/lib/referee";
 import { appendEntry, newSession, unseal, verifyLog } from "@/lib/session";
 import type { LogEntry, TurnRead } from "@/lib/types";
-import { UpstreamError } from "@/lib/models";
+import { UpstreamError, decideMove } from "@/lib/models";
+import { selfReadContext } from "@/lib/turn";
 
 const c = blackDiamondVariants[0];
 const LEVEL_LIST: Level[] = [1, 2, 3, 4];
@@ -340,6 +341,62 @@ describe("running graphs 1 and 2", () => {
     stubGraph({ move: "admit", claims: [{ slot: "kai.where", value: "dockyard" }], tone: "x", intent: "y", removed: [] });
     const r = await decideWithGraph(c, "kai", "q", { bluff: "no_claim", strategy: "small_truth" }, [], [], 1);
     expect(checkMove(c, "kai", r.move, []).ok).toBe(false);
+  });
+});
+
+describe("reading the detective without graph 1", () => {
+  const stubBrain = (move: Record<string, unknown>) => {
+    const calls: Record<string, unknown>[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, req: RequestInit) => {
+        calls.push(JSON.parse(String(req.body)));
+        return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(move) } }], usage: {} }), { status: 200 });
+      }),
+    );
+    return calls;
+  };
+  const brainEnv = () => {
+    process.env.SERV_API_KEY = "test";
+    process.env.SERV_BASE_URL = "https://serv.test/v1";
+    process.env.SERV_MODEL = "serv-test";
+  };
+  it("the single SERV call returns its own bluff read, kept apart from the move", async () => {
+    brainEnv();
+    const calls = stubBrain({ move: "deny", claims: [], tone: "cool", intent: "Stay calm.", bluff: "bluff", strategy: "hold_story" });
+    const ctx = selfReadContext(c, "kai", [], 2, null);
+    const r = await decideMove(c, "kai", "Jin saw you at the docks.", [], null, [], { context: ctx });
+    expect(r.selfRead).toEqual({ bluff: "bluff", strategy: "hold_story" });
+    expect(r.move).toEqual({ move: "deny", claims: [], tone: "cool", intent: "Stay calm." });
+    const state = JSON.parse(String((calls[0].messages as { content: string }[])[1].content));
+    expect(state.detective_context.strategies_allowed).toEqual(LEVELS[2].strategies);
+    expect(state.detective_read).toBeUndefined();
+  });
+  it("the schema asks for the read on every call, so the cached prompt never changes", async () => {
+    brainEnv();
+    const calls = stubBrain({ move: "answer", claims: [], tone: "x", intent: "y", bluff: "no_claim", strategy: "hold_story" });
+    await decideMove(c, "kai", "Hello.", [], null, []);
+    const schema = (calls[0].response_format as { json_schema: { schema: { required: string[] } } }).json_schema.schema;
+    expect(schema.required).toEqual(expect.arrayContaining(["bluff", "strategy"]));
+  });
+  it("a read outside the fixed lists is ignored", async () => {
+    brainEnv();
+    stubBrain({ move: "deny", claims: [], tone: "x", intent: "y", bluff: "maybe", strategy: "hold_story" });
+    expect((await decideMove(c, "kai", "q", [], null, [])).selfRead).toBeNull();
+  });
+  it("an answer with no read still gives a move", async () => {
+    brainEnv();
+    stubBrain({ move: "deny", claims: [], tone: "x", intent: "y" });
+    const r = await decideMove(c, "kai", "q", [], null, []);
+    expect(r.selfRead).toBeNull();
+    expect(r.move.move).toBe("deny");
+  });
+  it("the context carries what other suspects said, the pressure, habits and the level's strategies", () => {
+    const l = play([["jin", "Kai was at the docks, I saw him."], ["kai", "No."], ["kai", "No."]]);
+    const ctx = selfReadContext(c, "kai", l, 1, null);
+    expect(ctx.heard_about_you.map((h) => h.from)).toEqual(["Jin"]);
+    expect(ctx.strategies_allowed).toEqual(LEVELS[1].strategies);
+    expect(ctx.pressed_without_new_evidence).toBeGreaterThan(0);
   });
 });
 
