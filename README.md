@@ -38,7 +38,7 @@ SUSPECTS MAY LIE  ≠  THE GAME MAY CHEAT
 | Case checker | live | [/studios/check](https://liarithm.vercel.app/studios/check), `GET /api/check`, `npm run check` |
 | Leak benchmark | measured | 48 hostile questions with graph 1 in the loop, 0 leaked lines shown, 30 caught by SERV's prompt guard: `docs/results/bench.json` |
 | Studio pricing | published | [/studios](https://liarithm.vercel.app/studios), built from the benchmark's token counts and SERV's list prices |
-| Graph Sharding | live | SERV graph `gr_772db5558f96b00a` reads the detective before the move; 104 runs recorded in the console. Results: 8 of 8 bluffs read, 0 of 10 honest questions wrongly called in play: `docs/results/bluff-bench.json`. [How it works](#graph-sharding) |
+| Graph Sharding | live | SERV graph `gr_772db5558f96b00a` reads the detective before the move: 1 agent, 1 Jev decision, 5 scripts; 104 runs recorded in the console. Results: 8 of 8 bluffs read, 0 of 10 honest questions wrongly called in play: `docs/results/bluff-bench.json`. [How it works](#graph-sharding) |
 | SERV Reasoning as the brain | live | SERV decides every move; an optional `BRAIN_n` provider takes over only when SERV cannot answer, under the same referee checks |
 | Dolphin as the voice | live | DeepSeek V4.1 Flash on the Dolphin network speaks the lines; 48 of 48 in the leak benchmark; played 39 of 40 villain scenes at 2.2 s, the fastest voice tested: `docs/results/voice-bench.json` |
 
@@ -189,7 +189,7 @@ A detective game is only fun if winning means you were right. If the house can m
 ## The turn loop, step by step
 
 1. The player asks a question, optionally with a piece of evidence.
-2. **Graph 1 (SERV Graph Sharding) reads the detective**: does the question claim something the evidence on the table or another suspect's words back up, or is it a bluff, and which strategy fits (hold the story, give a small truth, go silent, shift blame, play along). It sees the suspect's memory of the game and the player's habits from earlier games.
+2. **Graph 1 (SERV Graph Sharding) reads the detective.** An agent step pulls the claims out of the question, scripts check each one against the evidence on the table and what the other suspects really said and call the bluff, and a Jev decision picks the suspect's strategy (hold the story, give a small truth, go silent, shift blame, play along). It sees the suspect's memory of the game and the player's habits from earlier games.
 3. The brain receives the suspect's rules (a fixed system prompt per suspect, so SERV can cache its reasoning prompt), the evidence shown so far, the values allowed right now, and the suspect's own testimony. It returns `{move, claims, tone, intent}`.
 4. The referee drops any claim outside what this suspect knows or what the shown evidence has unlocked.
 5. The voice receives the character sheet and the move, never the secret, and returns one spoken line.
@@ -198,6 +198,8 @@ A detective game is only fun if winning means you were right. If the house can m
 8. The referee compares every piece of evidence shown against every logged claim and reports proven lies.
 
 ## Graph Sharding
+
+<p align="center"><img src="docs/media/mechanism-turn.webp" alt="One question, one turn: SERV graph 1 reads the detective, SERV Reasoning decides the move, Dolphin speaks, the referee in code checks the line, and the signed log feeds the suspect's memory" width="900"></p>
 
 Every question goes through a SERV graph before the suspect decides anything. If the graph cannot run, the single brain call reads the detective itself from the same memory, habits and level, so bluff calls keep working with no error to the player. A graph is a system prompt split into typed steps: **scripts** (code, free), **decisions** (Jev, one choice from a fixed list) and **agents** (a model writing text). The game calls it like a model, with its `gr_` id, and stores the run id with the turn.
 
@@ -213,7 +215,16 @@ Every question goes through a SERV graph before the suspect decides anything. If
 | `clamp_strategy` | script | A rookie-level suspect never shifts blame or plays along |
 | `format_result` | script | The answer, in the graph's output schema |
 
-These are the steps as the SERV console generated them from the prompt: one agent, one Jev decision, five scripts. Only reading free text needs a model; the bluff verdict itself is a rule in code.
+These are the steps as the SERV console generated them from the prompt: **one agent, one Jev decision, five scripts**. Only reading free text needs a model; the bluff verdict itself is a rule in code, so the same question always gets the same verdict.
+
+<p align="center">
+  <img src="docs/media/graph-1-console-top.webp" alt="Graph 1 in the SERV console: load_input (script), extract_claims (agent), mark_claim_support (script)" width="300">
+  &nbsp;
+  <img src="docs/media/graph-1-console-bottom.webp" alt="Graph 1 in the SERV console: classify_bluff (script), choose_strategy (decision), clamp_strategy (script), format_result (script)" width="300">
+</p>
+<p align="center"><sub>Graph 1 in the SERV console.</sub></p>
+
+<p align="center"><img src="docs/media/mechanism-tools.webp" alt="The right tool for each step: a model reads free text, Jev picks one strategy from five, code decides whether a claim is backed, and the referee checks every line" width="900"></p>
 
 Its answer goes into the SERV decision as `detective_read`. From level 2, a suspect who reads a bluff tells the detective to put the proof on the table; the game never calls a bluff on a turn where evidence is on the table. The line is marked "Called your bluff." in the testimony.
 
