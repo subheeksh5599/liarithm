@@ -205,12 +205,15 @@ Every question goes through a SERV graph before the suspect decides anything, wh
 
 | Step | Kind | What it does |
 |---|---|---|
-| Load | script | Memory, the evidence the suspect has seen (with each card's text), what is unlocked, the player's habits, the level |
-| Find the claims | script | Lists what the question asserts and matches each claim to the evidence or to what another suspect really said |
-| Bluff? | decision · Jev | `backed`, `bluff` or `no_claim` |
-| Strategy | decision · Jev | `hold_story`, `small_truth`, `go_silent`, `shift_blame` or `play_along` |
-| Clamp to level | script | A rookie-level suspect never shifts blame or plays along |
-| Format | script | The answer, in the graph's output schema |
+| `load_input` | script | Memory, the evidence the suspect has seen (with each card's text), what is unlocked, the player's habits, the level |
+| `extract_claims` | agent | Pulls every factual assertion out of the question's free text |
+| `mark_claim_support` | script | Marks a claim backed only if the evidence or another suspect's real words match it |
+| `classify_bluff` | script | No claims: `no_claim`; any unbacked claim: `bluff`; otherwise `backed` |
+| `choose_strategy` | decision · Jev | `hold_story`, `small_truth`, `go_silent`, `shift_blame` or `play_along` |
+| `clamp_strategy` | script | A rookie-level suspect never shifts blame or plays along |
+| `format_result` | script | The answer, in the graph's output schema |
+
+These are the steps as the SERV console generated them from the prompt: one agent, one Jev decision, five scripts. Only reading free text needs a model; the bluff verdict itself is a rule in code.
 
 Its answer goes into the SERV decision as `detective_read`. From level 2, a suspect who reads a bluff tells the detective to put the proof on the table; the game never calls a bluff on a turn where evidence is on the table. The line is marked "Called your bluff." in the testimony.
 

@@ -13,7 +13,7 @@ How LIARITHM runs on SERV Graph Sharding: what each graph does, which steps are 
 | Graph 3 · Case review | Prompt written with scripts and one Jev decision. Until it runs, code writes the review |
 | Graph 4 · Case checker | Prompt written with scripts and one Jev decision. Until it runs, the checker runs in code and fix suggestions are off |
 
-**Why graphs 2 to 4 are not running.** Their first versions had an agent step (a model writing text). SERV reserves the worst-case cost of a run before starting it: $10.24 for a graph with an agent step, $1.28 for graph 1 with its two Jev decisions. Every request above the project's balance is refused with HTTP 402 before anything runs, and nothing is charged. The prompts in [`graphs/`](../graphs) are now rewritten with no agent step.
+**Why graphs 2 to 4 are not running.** Their first versions had an agent step (a model writing text). SERV reserves the worst-case cost of a run before starting it: $10.24 for a graph with an agent step, $1.28 for graph 1, whose one agent step only extracts claims. Every request above the project's balance is refused with HTTP 402 before anything runs, and nothing is charged. The prompts in [`graphs/`](../graphs) are now rewritten with no agent step.
 
 ## The idea
 
@@ -63,12 +63,15 @@ Runs before the move. Decides how the suspect reads the situation before decidin
 
 | # | Step | Kind | Why this kind |
 |---|---|---|---|
-| 1 | Load the suspect's memory, the evidence shown to them (with each card's text), what is unlocked, the player's habits and the level | Script | Bookkeeping |
-| 2 | List the claims in the question and match each to the evidence or to what another suspect really said | Script | Matching against stored facts |
-| 3 | **Is the detective bluffing?** `backed` · `bluff` · `no_claim` | Jev decision | One choice from three |
-| 4 | **Strategy:** `hold_story` · `small_truth` · `go_silent` · `shift_blame` · `play_along` | Jev decision | One choice from five |
-| 5 | Clamp the strategy to the level (a Rookie-level suspect never shifts blame or plays along) | Script | A table lookup |
-| 6 | Return `{ bluff, claims, strategy }` | Script | Formatting |
+| 1 | `load_input`: the suspect's memory, the evidence shown to them (with each card's text), what is unlocked, the player's habits and the level | Script | Bookkeeping |
+| 2 | `extract_claims`: every factual assertion in the question ("Jin saw you at the docks") | Agent | Reading free text needs a model |
+| 3 | `mark_claim_support`: a claim is backed only if the evidence or another suspect's real words match it | Script | Exact matching against stored facts |
+| 4 | `classify_bluff`: no claims → `no_claim`, any unbacked claim → `bluff`, otherwise `backed` | Script | A rule, so the same input always gets the same verdict |
+| 5 | `choose_strategy`: `hold_story` · `small_truth` · `go_silent` · `shift_blame` · `play_along` | Jev decision | One choice from five |
+| 6 | `clamp_strategy`: a Rookie-level suspect never shifts blame or plays along | Script | A table lookup |
+| 7 | `format_result`: `{ bluff, claims, strategy }` | Script | Formatting |
+
+The step names and kinds are the ones the SERV console generated from the prompt.
 
 Its answer goes into the move decision as `detective_read`. From level 2, a suspect who reads a bluff tells the detective to put the proof on the table, and the testimony marks the line "Called your bluff." The game never calls a bluff on a turn where evidence is on the table.
 
