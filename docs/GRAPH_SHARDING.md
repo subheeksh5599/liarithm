@@ -79,27 +79,31 @@ Its answer goes into the move decision as `detective_read`. From level 2, a susp
 
 Prompt: [`graphs/2-decide-the-move.prompt.md`](../graphs/2-decide-the-move.prompt.md). Until it runs, the single SERV call makes this decision with graph 1's read in its input.
 
-| # | Step | Kind |
+| Step | Kind | What it does |
 |---|---|---|
-| 1 | Load the unlocked values and the suspect's last claims | Script |
-| 2 | **Move:** `deny` · `deflect` · `partial_admit` · `admit` · `refuse` · `answer` | Jev decision |
-| 3 | Pick the claims for the move, only from values unlocked right now | Script |
-| 4 | Tone and intent for the voice, from fixed tables by move and strategy | Script |
-| 5 | Drop any claim the suspect does not own or has not unlocked | Script |
-| 6 | Return `{ move, claims, tone, intent }` | Script |
+| `load_turn` | script | Joins the suspect's rules, the unlocked values and their last claims, one record per rule |
+| `decide_move` | decision · Jev | `deny`, `deflect`, `partial_admit`, `admit`, `refuse` or `answer`, using graph 1's read |
+| `pick_claims` | agent | Works out which slots the question is about and picks the claims for the move, only from unlocked values |
+| `write_tone_and_intent` | agent | Short direction for the voice: a tone and one sentence of intent, no dialogue and no case facts |
+| `check_and_record_removals` | script | Keeps a claim only if its slot and value exactly match a rule and an unlocked value; records what it removed |
+| `format_turn` | script | The move, checked claims, tone, intent and removals, in the output schema |
+
+These are the steps as the SERV console generated them.
 
 ## Graph 3 · Case review
 
 Runs once, after the accusation. Prompt: [`graphs/3-case-review.prompt.md`](../graphs/3-case-review.prompt.md). Until it runs, `codeReview` writes the same kind of review from the signed log.
 
-| # | Step | Kind |
+| Step | Kind | What it does |
 |---|---|---|
-| 1 | Assemble the turns from the signed log | Script |
-| 2 | Mark turning points: proven lies, unlocks, the culprit giving ground, bluffs caught | Script |
-| 3 | **How was the case won?** `proven` · `cornered` · `guessed` | Jev decision |
-| 4 | One sentence per turning point from fixed templates, at most five, plus a closing sentence | Script |
-| 5 | Drop any sentence that cites a turn not in the log | Script |
-| 6 | Return the review | Script |
+| `assemble_turn_indexes` | script | Indexes every turn by number and by suspect |
+| `compute_log_marks` | script | Marks unlocks, proven lies and caught bluffs from the log |
+| `mark_turning_points` | agent | Reads the culprit's turns and finds the first one where they concede or back down |
+| `explain_turns` | agent | One plain sentence per turn |
+| `validate_explanations` | script | Rejects sentences with forbidden turn citations or raw evidence ids |
+| `format_case_review` | script | Joins the sentences to the marks and adds `gave_ground` on the turning point |
+
+These are the steps as the SERV console generated them.
 
 ## Graph 4 · Case checker
 

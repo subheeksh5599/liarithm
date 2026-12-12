@@ -245,6 +245,42 @@ Its answer goes into the SERV decision as `detective_read`. From level 2, a susp
 
 > Kai held the Maple Cafe story because the phone location had not yet been used against him, and this was his first lie about where he was between 20:00 and 20:30 [1].
 
+**Graph 2 · Decide the move**, as the console generated it (2 agents, 1 Jev decision, 3 scripts):
+
+| Step | Kind | What it does |
+|---|---|---|
+| `load_turn` | script | Joins the suspect's rules, the unlocked values and their last claims, one record per rule |
+| `decide_move` | decision · Jev | `deny`, `deflect`, `partial_admit`, `admit`, `refuse` or `answer`, using graph 1's read |
+| `pick_claims` | agent | Works out which slots the question is about and picks the claims for the move, only from unlocked values |
+| `write_tone_and_intent` | agent | Short direction for the voice: a tone and one sentence of intent, no dialogue and no case facts |
+| `check_and_record_removals` | script | Keeps a claim only if its slot and value exactly match a rule and an unlocked value; records what it removed |
+| `format_turn` | script | The move, checked claims, tone, intent and removals, in the output schema |
+
+<p align="center">
+  <img src="docs/media/graph-2-console-top.webp" alt="Graph 2 in the SERV console: load_turn, decide_move, pick_claims, write_tone_and_intent" width="300">
+  &nbsp;
+  <img src="docs/media/graph-2-console-bottom.webp" alt="Graph 2 in the SERV console: check_and_record_removals, format_turn" width="300">
+</p>
+
+**Graph 3 · Case review**, as the console generated it (2 agents, 4 scripts):
+
+| Step | Kind | What it does |
+|---|---|---|
+| `assemble_turn_indexes` | script | Indexes every turn by number and by suspect |
+| `compute_log_marks` | script | Marks unlocks, proven lies and caught bluffs from the log |
+| `mark_turning_points` | agent | Reads the culprit's turns and finds the first one where they concede or back down |
+| `explain_turns` | agent | One plain sentence per turn |
+| `validate_explanations` | script | Rejects sentences with forbidden turn citations or raw evidence ids |
+| `format_case_review` | script | Joins the sentences to the marks and adds `gave_ground` on the turning point |
+
+<p align="center">
+  <img src="docs/media/graph-3-console-top.webp" alt="Graph 3 in the SERV console: assemble_turn_indexes, compute_log_marks" width="300">
+  &nbsp;
+  <img src="docs/media/graph-3-console-bottom.webp" alt="Graph 3 in the SERV console: mark_turning_points, explain_turns, validate_explanations, format_case_review" width="300">
+</p>
+
+Across the three graphs: **5 agents, 2 Jev decisions, 12 scripts**. Models only read free text or write short text; every check that has an exact answer is a script, and the referee in code still checks the result.
+
 If a graph cannot run, the turn still completes: the single SERV call decides the move with graph 1's read, and code writes the case review ([`codeReview`](lib/graphs/review.ts)). **Graph 4 · Case checker** is written in [`graphs/`](graphs); until it runs, the checker runs in code and fix suggestions are off. Every step table: [`docs/GRAPH_SHARDING.md`](docs/GRAPH_SHARDING.md).
 
 ## Where the guarantee is enforced
