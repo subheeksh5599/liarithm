@@ -38,7 +38,7 @@ SUSPECTS MAY LIE  ≠  THE GAME MAY CHEAT
 | Case checker | live | [/studios/check](https://liarithm.vercel.app/studios/check), `GET /api/check`, `npm run check` |
 | Leak benchmark | measured | 48 hostile questions with graph 1 in the loop, 0 leaked lines shown, 30 caught by SERV's prompt guard: `docs/results/bench.json` |
 | Studio pricing | published | [/studios](https://liarithm.vercel.app/studios), built from the benchmark's token counts and SERV's list prices |
-| Graph Sharding | live | SERV graph `gr_772db5558f96b00a` reads the detective before the move: 1 agent, 1 Jev decision, 5 scripts; 104 runs recorded in the console. Results: 8 of 8 bluffs read, 0 of 10 honest questions wrongly called in play: `docs/results/bluff-bench.json`. [How it works](#graph-sharding) |
+| Graph Sharding | live, 3 graphs chained | Graph 1 `gr_772db5558f96b00a` reads the detective (1 agent, 1 Jev decision, 5 scripts; 104 runs recorded), graph 2 decides the move, graph 3 writes the case review. [How it works](#graph-sharding). Results: 8 of 8 bluffs read, 0 of 10 honest questions wrongly called in play: `docs/results/bluff-bench.json`. [How it works](#graph-sharding) |
 | SERV Reasoning as the brain | live | SERV decides every move; an optional `BRAIN_n` provider takes over only when SERV cannot answer, under the same referee checks |
 | Dolphin as the voice | live | DeepSeek V4.1 Flash on the Dolphin network speaks the lines; 48 of 48 in the leak benchmark; played 39 of 40 villain scenes at 2.2 s, the fastest voice tested: `docs/results/voice-bench.json` |
 
@@ -241,7 +241,11 @@ Its answer goes into the SERV decision as `detective_read`. From level 2, a susp
 
 **Memory and learning.** Each suspect remembers their own claims, what the others said about them by name, and how long they have been pressed without new evidence ([`lib/memory.ts`](lib/memory.ts)). Across games, a profile signed by the server records the player's openers, bluffs, when they first show evidence and who they question first ([`lib/profile.ts`](lib/profile.ts)); graph 1 reads it. Wins raise the level: Rookie, Detective (bluffs get called), Inspector (20 questions), Chief (16). A level only changes settings the referee already enforces, and `tests/graphs.test.ts` runs the case checker on every version at every level.
 
-**Graphs 2 to 4.** The move decision, the case review and the case checker's fixes are written as graphs too ([`graphs/`](graphs)). Each is split into scripts and one Jev decision. Until they run, each falls back without stopping the game: the single SERV call decides the move with graph 1's read in its input, code writes the case review from the signed log ([`codeReview`](lib/graphs/review.ts)), and case-checker fixes stay off. The plan and every step table: [`docs/GRAPH_SHARDING.md`](docs/GRAPH_SHARDING.md).
+**Three graphs, chained.** Graph 1's read goes straight into **graph 2 · Decide the move** (`gr_1b7c9e6824420f83`), which picks the suspect's move and the facts they may state; after the accusation, **graph 3 · Case review** (`gr_7f4402a64d1fe373`) explains the turning points from the signed log. All three have run together on the live site: each turn records two console run ids, one per graph, for example `6d07aa20-58ce-432a-a667-7de32e6bd88c` (graph 1) and `d6c5a626-6300-4d6e-b95e-2a2da612bfa6` (graph 2). Graph 3's review gets plain words instead of ids, and code drops any sentence that cites a turn not in the log. A real review from the live site:
+
+> Kai held the Maple Cafe story because the phone location had not yet been used against him, and this was his first lie about where he was between 20:00 and 20:30 [1].
+
+If a graph cannot run, the turn still completes: the single SERV call decides the move with graph 1's read, and code writes the case review ([`codeReview`](lib/graphs/review.ts)). **Graph 4 · Case checker** is written in [`graphs/`](graphs); until it runs, the checker runs in code and fix suggestions are off. Every step table: [`docs/GRAPH_SHARDING.md`](docs/GRAPH_SHARDING.md).
 
 ## Where the guarantee is enforced
 

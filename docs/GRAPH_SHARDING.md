@@ -8,12 +8,12 @@ How LIARITHM runs on SERV Graph Sharding: what each graph does, which steps are 
 |---|---|
 | Graph 1 · Read the detective | **Built in**, `gr_772db5558f96b00a`. 104 runs recorded (`docs/results/bluff-bench.json`, `docs/results/bench.json`). If it cannot run, the brain reads the detective itself |
 | Suspect memory, bluff calls, levels, signed player profile | **Live**, tested in `tests/graphs.test.ts` |
-| Case review | **Live**, written by code from the signed log (`codeReview` in `lib/graphs/review.ts`). Graph 3 takes over when it can run |
-| Graph 2 · Decide the move | Prompt written with scripts and one Jev decision. Until it runs, the single SERV call decides the move, with graph 1's read in its input |
-| Graph 3 · Case review | Prompt written with scripts and one Jev decision. Until it runs, code writes the review |
+| Case review | **Live**: graph 3 writes it; code writes it from the signed log when graph 3 cannot run (`codeReview` in `lib/graphs/review.ts`) |
+| Graph 2 · Decide the move | **Ran live** chained after graph 1, `gr_1b7c9e6824420f83`; each turn records both run ids. When it cannot run, the single SERV call decides the move with graph 1's read in its input |
+| Graph 3 · Case review | **Ran live** after the accusation, `gr_7f4402a64d1fe373`. It gets plain words instead of ids; code cleans any id it echoes and drops sentences citing a turn not in the log |
 | Graph 4 · Case checker | Prompt written with scripts and one Jev decision. Until it runs, the checker runs in code and fix suggestions are off |
 
-Graphs 2 to 4 are written in [`graphs/`](../graphs) with scripts and one Jev decision each.
+Graph 4 is written in [`graphs/`](../graphs) with scripts and one Jev decision.
 
 ## The idea
 
