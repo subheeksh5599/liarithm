@@ -104,7 +104,7 @@ export function plainWords(c: CaseFile, text: string): string {
   for (const e of c.evidence) swap(e.id, `the ${e.title.toLowerCase()}`);
   for (const s of c.slots) swap(s.id, shortLabel(s.label));
   for (const [k, v] of Object.entries(STRATEGY_WORDS)) swap(k, v);
-  return out.replace(/\bthe the\b/gi, "the").replace(/\s{2,}/g, " ");
+  return out.replace(/\bslots?\s+(?=where|when|what|who|how)/gi, "").replace(/\bthe the\b/gi, "the").replace(/\s{2,}/g, " ");
 }
 
 export async function reviewCase(c: CaseFile, log: LogEntry[], shownAll: string[]) {
