@@ -84,9 +84,37 @@ export function codeReview(c: CaseFile, log: LogEntry[], shownAll: string[]): Re
   return { turns, dropped: 0 };
 }
 
+const STRATEGY_WORDS: Record<string, string> = {
+  hold_story: "the cover story",
+  small_truth: "a small truth",
+  go_silent: "silence",
+  shift_blame: "shifting the blame",
+  play_along: "playing along",
+};
+/** "Kai, where he was between 20:00 and 20:30" -> "where he was between 20:00 and 20:30". */
+const shortLabel = (label: string) => (label.includes(",") ? label.slice(label.indexOf(",") + 1) : label).trim();
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Turns the ids a graph may echo (slot ids, evidence ids, strategy names) into the words the player sees. */
+export function plainWords(c: CaseFile, text: string): string {
+  let out = text;
+  const swap = (id: string, words: string) => {
+    out = out.replace(new RegExp(`${esc(id)}\\s*["“]${esc(id)}["”]`, "g"), words).replace(new RegExp(`(?<![\\w.-])${esc(id)}(?![\\w-])`, "g"), words);
+  };
+  for (const e of c.evidence) swap(e.id, `the ${e.title.toLowerCase()}`);
+  for (const s of c.slots) swap(s.id, shortLabel(s.label));
+  for (const [k, v] of Object.entries(STRATEGY_WORDS)) swap(k, v);
+  return out.replace(/\bthe the\b/gi, "the").replace(/\s{2,}/g, " ");
+}
+
 export async function reviewCase(c: CaseFile, log: LogEntry[], shownAll: string[]) {
-  const run = await runGraph("review", reviewInput(c, log, shownAll), validateReview, 150_000);
-  return { review: keepGrounded(run.output, log), runId: run.runId, ms: run.ms };
+  // The graph gets plain words instead of ids, so its sentences read naturally; turn numbers stay as they are.
+  let raw = JSON.stringify(reviewInput(c, log, shownAll));
+  for (const e of c.evidence) raw = raw.split(JSON.stringify(e.id)).join(JSON.stringify(`the ${e.title.toLowerCase()}`));
+  for (const s of c.slots) raw = raw.split(JSON.stringify(s.id)).join(JSON.stringify(shortLabel(s.label)));
+  const run = await runGraph("review", JSON.parse(raw), validateReview, 150_000);
+  const review = keepGrounded(run.output, log);
+  return { review: { ...review, turns: review.turns.map((x) => ({ ...x, why: plainWords(c, x.why) })) }, runId: run.runId, ms: run.ms };
 }
 
 // ---------------------------------------------------------------- graph 4: suggested fixes, verified by the real checker

@@ -3,7 +3,7 @@ import { blackDiamondVariants } from "@/lib/cases/black-diamond";
 import { sampleCase } from "@/lib/cases/sample";
 import { checkCase } from "@/lib/checker";
 import { BLUFF, MOVES, STRATEGY, graphId, graphSkipped, resetGraphSkips, parseGraphJson, responseText, runGraph, validateCheck, validateMove, validateRead, validateReview } from "@/lib/graphs/client";
-import { applyPatch, codeReview, fromCheckShape, keepGrounded, reviewInput, toCheckShape, verifyFix } from "@/lib/graphs/review";
+import { applyPatch, codeReview, plainWords, fromCheckShape, keepGrounded, reviewInput, toCheckShape, verifyFix } from "@/lib/graphs/review";
 import { CALL_BLUFF, bluffCalled, decideWithGraph, moveInput, readDetective, readInput } from "@/lib/graphs/steps";
 import { LEVELS, asLevel, clampStrategy, levelFor, withLevel, type Level } from "@/lib/levels";
 import { evidenceSeen, suspectMemory } from "@/lib/memory";
@@ -403,6 +403,12 @@ describe("reading the detective without graph 1", () => {
 // ---------------------------------------------------------------- graph 3: case review
 
 describe("case review", () => {
+  it("ids a graph echoes become the player's words", () => {
+    const out = plainWords(c, 'Kai used hold_story to keep his kai.where "kai.where" alibi after ev-phone "ev-phone" [2].');
+    expect(out).not.toMatch(/kai\.where|ev-phone|hold_story/);
+    expect(out).toContain("the cover story");
+    expect(out).toContain("[2]");
+  });
   it("code writes a grounded review when graph 3 can't run", () => {
     const l = play([
       ["kai", "Cafe.", { claims: [{ slot: "kai.where", value: "maple_cafe" }] }],
