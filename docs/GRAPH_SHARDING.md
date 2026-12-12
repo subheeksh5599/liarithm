@@ -77,7 +77,7 @@ Its answer goes into the move decision as `detective_read`. From level 2, a susp
 
 ## Graph 2 · Decide the move
 
-Prompt: [`graphs/2-decide-the-move.prompt.md`](../graphs/2-decide-the-move.prompt.md). Until it runs, the single SERV call makes this decision with graph 1's read in its input.
+Prompt: [`graphs/2-decide-the-move.prompt.md`](../graphs/2-decide-the-move.prompt.md). Runs after graph 1 on every question. When it cannot run, the single SERV call makes this decision with graph 1's read in its input.
 
 | Step | Kind | What it does |
 |---|---|---|
@@ -92,7 +92,7 @@ These are the steps as the SERV console generated them.
 
 ## Graph 3 · Case review
 
-Runs once, after the accusation. Prompt: [`graphs/3-case-review.prompt.md`](../graphs/3-case-review.prompt.md). Until it runs, `codeReview` writes the same kind of review from the signed log.
+Runs once, after the accusation. Prompt: [`graphs/3-case-review.prompt.md`](../graphs/3-case-review.prompt.md). When it cannot run, `codeReview` writes the same kind of review from the signed log.
 
 | Step | Kind | What it does |
 |---|---|---|
